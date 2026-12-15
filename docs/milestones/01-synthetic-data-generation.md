@@ -237,11 +237,27 @@ The public `execute_generation` function keeps its path arguments and supplies l
 
 [Recovery tests](../../tests/integration/test_generation_recovery.py) interrupt the publisher before publication and before verification. A [CLI retry test](../../tests/integration/test_cli_recovery.py) confirms that changed manifest bytes leave the request pending and return exit code 5 even when the parsed JSON is unchanged.
 
+### Step 1.5.2.1d — Local storage failure and recovery validation
+
+The [storage recovery tests](../../tests/integration/test_storage_recovery.py) inject eight timeouts through the storage interfaces during an incremental request. Three simulate a lost response by running the actual write before raising the timeout. Each retry reopens local storage through `execute_generation` with the original request UUID.
+
+| Timeout point | Increment visible on disk after timeout | First retry |
+| --- | --- | --- |
+| Before load or reservation | No reservation or files | `published` |
+| After reservation or before publication | Pending reservation only | `resumed` |
+| After publication, before verification or before state advancement | Pending reservation and complete delivery | `resumed` |
+| After state advancement | Completed history and delivery | `already_completed` |
+
+All eight cases ended at revision 2 with one completion per request, no pending work and next IDs `TRL0003`, `PLT000005` and `OBS000017`. The 11-row increment verified independently. Existing delivery files retained their bytes and inode identities. A further retry returned the same revision without changing state or delivery files.
+
+Two more cases returned an inconsistent source identity from the verifier during pending work and during replay of an earlier completion. The coordinator rejected both results and preserved the pending increment for recovery.
+
+Locked dependency sync, Ruff linting and formatting, and all 318 tests passed. An isolated Python 3.12 installation of the wheel reproduced the [six-call example](../../README.md#run-and-retry-three-local-deliveries) exactly. A separate CLI run published, retried and independently verified an initial delivery of 864 rows and an increment of 751 rows. These results cover one writer on local storage. Managed publication and Delta recovery remain unverified.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.1d | Validate injected storage failures and local recovery | Existing CLI, Python API and local recovery tests remain green |
 | 1.5.2.2 | Evaluate managed publication | Overwrite protection, interrupted uploads, marker visibility and safe retries |
 | 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
