@@ -104,6 +104,33 @@ PYTHON
 
 Expect `published 14 7623` followed by `already_published 14`. To resume after interruption with retained staging, call `publish_batch` on the prepared batch directory again. Do not rerun serialization into the same directory. Independent verification needs only the completion path and output root. See [ADR 0003](docs/decisions/0003-immutable-batch-publication.md) for limitations.
 
+## Inspect a pending ID reservation
+
+Step 1.4.3.1 implements private state storage. This example reserves clean IDs in a temporary directory and reloads the same request. It creates no trials, CSVs or deliveries.
+
+```bash
+uv run --locked python - <<'PYTHON'
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from lakehouse_lab.generation import GenerationConfig
+from lakehouse_lab.generation.state import ReservationConfig
+from lakehouse_lab.generation.state_store import StateStore
+
+with TemporaryDirectory() as root:
+    config = GenerationConfig()
+    store = StateStore(root, config.source_system)
+    store.initialize(config)
+    request_id = uuid4()
+    pending = store.reserve(request_id, ReservationConfig(config))
+    reopened = StateStore(root, config.source_system)
+    assert reopened.reserve(request_id, ReservationConfig(config)) == pending
+    print(pending.identifiers.stop)
+PYTHON
+```
+
+Expect `NextIdentifiers(trial=11, plot=1501, observation=6001)`. These are the proposed next counters. The committed counters stay at one until a verified transition. The existing generator and publisher still operate independently. See [ADR 0004](docs/decisions/0004-persistent-source-state.md).
+
 ## Repository guide
 
 - `src/lakehouse_lab/` contains the package and its `generation/` modules. `tests/unit/` covers packaging and generation.
