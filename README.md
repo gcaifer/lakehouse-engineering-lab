@@ -2,7 +2,7 @@
 
 How can we trace a trial summary back to individual plot measurements, even when a source sends duplicates or corrections? This personal learning project will explore that question with synthetic agricultural field trials, Apache Spark, Delta Lake and Databricks Free Edition.
 
-**Milestone 0** provides an installable Python package, a packaging test and a CI workflow. Local CSV publication is available. Ingestion and deployment are planned. No workspace credentials or Java installation are needed for the current checks.
+**Milestone 0** provides an installable Python package, a packaging test and a CI workflow. Local CSV publication and Databricks filesystem diagnostics are available. Generator deployment and ingestion are planned. No workspace credentials or Java installation are needed for the current checks.
 
 **Sub-milestone 1.1** specifies the [agricultural model](docs/architecture/agricultural-data-model.md), [CSV contract](docs/contracts/csv-source-contract.md) and [generator configuration](docs/milestones/01-synthetic-data-generation.md).
 
@@ -35,7 +35,9 @@ Follow the [local generation runbook](docs/runbooks/local-generation.md) to init
 
 ## Evaluate filesystem compatibility
 
-The [diagnostic runbook](docs/runbooks/filesystem-compatibility.md) reproduces the local baseline in temporary storage. The [experiment record](docs/experiments/0001-databricks-filesystem-compatibility.md) tracks 40 runtime and filesystem probes and five persistence checks. Managed volume results remain pending. The notebook is disabled by default and requires separate upload and execution approval.
+The [Databricks experiment](docs/experiments/0001-databricks-filesystem-compatibility.md) passed all 40 driver probes. The managed volume passed 29, denied hard-link creation and skipped ten dependent probes. A second execution verified the saved fixture, report and state revision. Managed publication remains unverified.
+
+[Proposed ADR 0007](docs/decisions/0007-portable-generation-storage.md) keeps the local generator intact and evaluates driver staging, a managed volume publisher and Delta-backed source state. The [runbook](docs/runbooks/filesystem-compatibility.md) explains how to reproduce the local baseline.
 
 ## Generate clean records in memory
 
@@ -207,7 +209,7 @@ Use one local writer and stable roots. Private state format 2.0.0 rejects older 
 - `pyproject.toml` defines dependencies and quality rules. Keep `uv.lock` under version control.
 - [CI](.github/workflows/ci.yml) checks pull requests into main and pushes to main. It has no deployment step.
 - [Architecture](docs/architecture/overview.md) explains the planned data flow and [ADR 0001](docs/decisions/0001-modular-python-architecture.md) records the package boundary.
-- [Foundation results](docs/milestones/00-project-foundation.md) distinguish local checks from pending platform validation.
+- [Foundation results](docs/milestones/00-project-foundation.md) record the original workspace inventory.
 
 ## Roadmap and costs
 
@@ -215,7 +217,7 @@ Use one local writer and stable roots. Private state format 2.0.0 rejects older 
 2. Handle incremental corrections and retries, then add orchestration, deployment controls and operational metrics.
 3. Compare streaming and declarative pipelines, measure performance and evaluate local Spark portability.
 
-Use only synthetic or public inputs. Keep local deliveries under ignored `data/`. Use [standard public GitHub runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions) and bounded [Databricks Free Edition](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations) runs within quotas. Avoid paid infrastructure, trials and continuous compute. Deployment is unavailable in this milestone.
+Use only synthetic or public inputs. Keep local deliveries under ignored `data/`. Use [standard public GitHub runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions) and bounded [Databricks Free Edition](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations) runs within quotas. Avoid paid infrastructure, trials and continuous compute. The generator job has not been deployed.
 
 ## License
 

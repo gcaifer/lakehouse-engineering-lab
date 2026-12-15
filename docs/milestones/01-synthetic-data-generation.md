@@ -211,15 +211,28 @@ An isolated Python 3.12 environment installed the wheel without development pack
 
 Subprocess tests also blocked the publication destination, confirmed exit 6, inspected the pending request and resumed it with the same batch UUID after restoring the destination. An altered CSV produced exit 5. These experiments used temporary local storage.
 
-### Step 1.5.1 — Platform inventory and diagnostic preparation
+### Step 1.5.1 — Platform inventory and storage experiments
 
 The workspace inventory confirmed a Unity Catalog metastore and compatible CPU environment metadata. The owner created the dev catalog through Catalog Explorer using default storage after the CLI creation endpoint required a metastore storage root. The metadata schema and internal managed volume were subsequently created and verified through the CLI.
 
 Step 1.5.1.3a added a disabled-by-default source notebook and reusable storage probes. The [local experiment](../experiments/0001-databricks-filesystem-compatibility.md) passed all 40 initial probes and five read-only persistence checks from an isolated wheel. The [runbook](../runbooks/filesystem-compatibility.md) describes how to retain independent evidence and interpret failures. These results cover local temporary storage only.
 
+Steps 1.5.1.3b–d verified the uploaded wheel and notebook, ran the serverless comparison and checked persistence in a separate execution. The driver passed all 40 initial probes. The volume passed 29 and denied hard-link creation, leaving ten dependent probes skipped. Four persistence checks passed. The fifth required a completed diagnostic publication and was skipped.
+
+Step 1.5.1.3e.1 records the [experimental evidence](../experiments/0001-databricks-filesystem-compatibility.md) and [proposed ADR 0007](../decisions/0007-portable-generation-storage.md). Driver-local staging can reuse the existing serializer. The volume needs a different publication mechanism. Delta-backed operational state is a candidate pending validation.
+
 ### Remaining work
 
-1. **1.5.1.3b–e** Upload the reviewed artifacts, run the managed comparison, verify persistence separately and evaluate the evidence.
-2. **1.5.2–5** Select the managed storage architecture, deploy a manual generator job and verify initial delivery, incremental delivery and recovery.
+| Step | Scope | Evidence required |
+| --- | --- | --- |
+| 1.5.2.1 | Introduce storage interfaces and refactor the coordinator locally | Existing CLI, Python API and local recovery tests remain green |
+| 1.5.2.2 | Evaluate managed publication | Overwrite protection, interrupted uploads, marker visibility and safe retries |
+| 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
+| 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
+| 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
+| 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |
+| 1.5.3 | Configure and deploy the manual generator job | Validated development bundle and deployed settings |
+| 1.5.4 | Run an initial delivery | Verified small synthetic batch |
+| 1.5.5 | Exercise incremental delivery and recovery | Stable identifiers, manifests and counters across retries |
 
-Each step requires approval. Workspace execution and cloud publication semantics remain untested.
+Implementation, provisioning, deployment and execution remain separately approved steps. No managed agricultural delivery has been published.

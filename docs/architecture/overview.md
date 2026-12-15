@@ -1,6 +1,6 @@
 # Data flow
 
-Local Python generation, staging, publication and verification are implemented. Databricks jobs and lakehouse ingestion remain planned. The [agricultural model](agricultural-data-model.md), [CSV contract](../contracts/csv-source-contract.md) and [generation plan](../milestones/01-synthetic-data-generation.md) describe how the two future jobs will exchange data.
+Local Python generation, staging, publication and verification are implemented. Two manual Databricks diagnostic runs are complete. The deployed generator job and lakehouse ingestion remain planned. The [agricultural model](agricultural-data-model.md), [CSV contract](../contracts/csv-source-contract.md) and [generation plan](../milestones/01-synthetic-data-generation.md) describe how the two future jobs will exchange data.
 
 ```mermaid
 flowchart LR
@@ -23,7 +23,32 @@ A source observation will describe a trait measured on a plot on a date. For exa
 
 See [the local publication decision](../decisions/0003-immutable-batch-publication.md). Begin ingestion with manual batch runs and safe reruns. Keep staging and checkpoints outside the published path. Verify storage completion semantics before enabling discovery. Evaluate arrival triggers only after testing duplicate delivery and retries.
 
-For dev, evaluate a lakehouse_lab_dev catalog with landing, bronze, silver, gold and metadata schemas. If catalog creation is restricted, evaluate prefixed schemas in a writable catalog. Resolve identifiers at runtime. The dev catalog, metadata schema and internal managed volume exist. The [filesystem experiment](../experiments/0001-databricks-filesystem-compatibility.md) must inform the publication and persistence design before the generator uses managed storage.
+## Proposed Databricks storage architecture
+
+The development catalog, metadata schema and internal diagnostic volume exist. The [filesystem experiment](../experiments/0001-databricks-filesystem-compatibility.md) supports driver-local staging. The managed volume denied the hard link used to install both new state documents and published files.
+
+[ADR 0007](../decisions/0007-portable-generation-storage.md) proposes two storage interfaces. The diagram shows the intended separation. The local implementations exist today. The interfaces, landing volume publisher and Delta repository remain proposed.
+
+```mermaid
+flowchart TD
+    CLI[Local CLI] --> C[Shared Python coordinator]
+    Job[Manual Databricks job] -.-> C
+    C --> R[Source state repository]
+    R --> JSON[Local JSON state]
+    R -.-> Delta[Managed Delta state table]
+    C --> G[Generate records and inject anomalies]
+    G --> S[Stage CSVs and prepare inventory]
+    S --> P[Batch publisher]
+    P --> Local[Local hard-link publication]
+    P -.-> Volume[Managed landing volume]
+    Local --> V[Verify control manifest and CSVs]
+    Volume -.-> V
+    V -->|Advance verified request| R
+```
+
+Each execution selects one repository and one publisher. Reserve the request before staging. On Databricks the driver can regenerate temporary files from the persisted reservation. The publisher must verify the parts and install the control manifest last. A later source-state transaction records completion. A retry between these steps must reconcile the existing delivery before advancing counters.
+
+Future Bronze ingestion should discover manifests under `control/` and verify each batch independently. Evaluate file-arrival triggers separately. Keep producer state private and resolve catalog, schema and volume names at runtime.
 
 ## Private state for a continuing source
 
