@@ -10,7 +10,7 @@ from lakehouse_lab.delivery.schema import Mode
 from lakehouse_lab.delivery.validation import calculate_sha256, checked_path
 
 from .anomalies import inject_anomalies
-from .history import CompletedRequest, StateError
+from .history import CompletedRequest, RequestConflictError
 from .incremental import generate_reserved_dataset
 from .publication import prepare_batch, publish_batch
 from .serialization import serialize_dataset
@@ -63,7 +63,9 @@ def execute_generation(
         if entry.request_id != request_id:
             continue
         if entry.configuration_sha256 != config.fingerprint:
-            raise StateError("Completed request has a different configuration")
+            raise RequestConflictError(
+                "Completed request has a different configuration"
+            )
         path = checked_path(root, f"control/{entry.batch_id}.json")
         if not path.is_file() or calculate_sha256(path) != entry.manifest_sha256:
             raise FileIntegrityError("Missing or modified completed manifest")
