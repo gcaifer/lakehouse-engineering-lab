@@ -6,6 +6,7 @@ from .anomalies import InjectionResult, inject_anomalies
 from .anomaly_config import AnomalyConfig
 from .config import GenerationConfig
 from .generator import generate_dataset
+from .incremental import generate_reserved_dataset
 from .models import GeneratedDataset
 from .publication import PreparedBatch, PublicationResult, prepare_batch, publish_batch
 from .serialization import SerializationResult, StagedFile, serialize_dataset
@@ -23,6 +24,7 @@ __all__ = [
     "GeneratedDataset",
     "GenerationConfig",
     "generate_dataset",
+    "generate_reserved_dataset",
     "AnomalyConfig",
     "InjectionResult",
     "inject_anomalies",
