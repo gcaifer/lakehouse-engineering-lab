@@ -6,15 +6,35 @@ Initialized main and installed uv 0.13.15 with managed Python 3.12.16. System Py
 
 Locked sync, lint, formatting and one package metadata test passed. A wheel built successfully. Importing outside the repository returned 0.1.0. The same test passed in a fresh non-editable installation. This last check exercises packaged files because an editable installation can import directly from src.
 
-Parsed workflow YAML and ran its shell steps locally. The [uv integration](https://docs.astral.sh/uv/guides/integration/github/) and checkout actions still need a hosted run after approved publication. Git has no remote.
+## Hosted CI
 
-## Workspace assessment and next decisions
+The public repository uses `origin/main`. The [first GitHub Actions run](https://github.com/gcaifer/lakehouse-engineering-lab/actions/runs/49441266289) passed on commit `e3f3cdd`, including locked dependency installation, linting, formatting and pytest. These checks require no Databricks credentials.
 
-No Databricks CLI or standard profile was detected. No authentication or compute was attempted. [Free Edition](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations) limits serverless usage and concurrent job tasks. Start with one bounded run. General [workspace CLI authentication](https://docs.databricks.com/aws/en/dev-tools/cli/authentication) documentation does not establish Free Edition eligibility for unattended deployment.
+## Workspace assessment on 2026-12-14
 
-1. Confirm Free Edition privately and inspect available serverless Python versions before deploying Python 3.12 code.
-2. Inspect Catalog Explorer for catalog, schema, managed volume and table privileges without creating resources.
-3. Inspect Jobs & Pipelines for serverless tasks and trigger options. Leave schedules disabled.
-4. Verify workspace authentication options before CLI setup. Record capability results only. Keep automatic CI independent of credentials if secure deployment is unavailable.
+The owner confirmed browser access to a personal Databricks Free Edition workspace. After browser authentication, Databricks CLI 1.31.0 returned an active identity. Read-only calls to list jobs, catalogs, schemas and volumes succeeded. No compute was started or resources created.
+
+[Free Edition](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations) provides quota-limited serverless compute and allows up to five concurrent job tasks per account. Plan one bounded manual run at a time.
+
+[Serverless environment versions](https://docs.databricks.com/aws/en/release-notes/serverless/environment-version/) 3 through 6 list Python 3.12.3, which satisfies the package requirement `>=3.12,<3.13`. Versions 1 and 2 fall outside that range. Workspace availability and actual package execution remain unverified.
+
+### Workspace menus observed
+
+The owner's screenshots show catalog creation, volume creation and upload to a volume. The schema creation dialog is also visible and allows the storage location to be left blank. Plan to use default managed storage. The workflow menu offers jobs, ETL pipelines and ingestion pipelines. The trigger editor lists scheduled, file arrival, table update, continuous, model update and upstream job completion options.
+
+Keep manual batch runs as the starting point. In Milestone 6, evaluate file arrival against the published directory of a managed volume. Upstream job completion is a fallback that responds to the generator finishing and would miss independent deliveries. The screenshots establish menu visibility only. They do not establish that a trigger was saved, that a specific volume is eligible or that a job can run.
+
+### Unity Catalog findings
+
+- The signed-in principal has `CREATE_CATALOG` on the metastore. The proposed `lakehouse_lab_dev` catalog was absent from the visible catalog list. Prefer a dedicated dev catalog if [catalog creation](https://docs.databricks.com/aws/en/catalogs/create-catalog) with default storage succeeds after approval.
+- One existing catalog and schema pair showed `USE_CATALOG`, `USE_SCHEMA`, `CREATE_TABLE` and `CREATE_VOLUME`. This provides a possible fallback using project-prefixed objects. These grants apply to that location only.
+- The checks found an ownership match on an existing catalog but did not independently confirm an explicit `CREATE_SCHEMA` grant. No write operation was tested.
+
+### Remaining checks before deployment
+
+- Verify storage and schema creation in the selected catalog when resource creation is approved.
+- [Managed volume creation](https://docs.databricks.com/aws/en/volumes/privileges) requires `USE CATALOG`, `USE SCHEMA` and `CREATE VOLUME`. File publication also needs read and write privileges on the volume. Visible menu items alone do not establish effective permissions.
+- Inspect the serverless environment selector without starting compute. Close the trigger editor without saving changes.
+- General [CLI authentication guidance](https://docs.databricks.com/aws/en/dev-tools/cli/authentication) does not establish Free Edition support for unattended deployment. Keep workspace identifiers and credentials outside this repository.
 
 After approval, define the agricultural model and CSV contract before implementing the generator. Verify the publication protocol separately from local generation.
