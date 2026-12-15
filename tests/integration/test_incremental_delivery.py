@@ -75,7 +75,7 @@ def test_three_verified_batches(tmp_path):
         assert len(verified.files) == (4 if index else 14)
         assert verified.record_count == (1502 if index else 7623)
         manifests.append(result.manifest_path)
-        store.advance(pending)
+        store.advance(pending, verified)
 
     assert measurements[1] != measurements[2]
     assert store.load()[0].next_identifiers == NextIdentifiers(15, 2101, 8401)

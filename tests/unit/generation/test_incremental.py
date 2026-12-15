@@ -17,11 +17,12 @@ from lakehouse_lab.generation.state_store import StateStore
 
 
 @pytest.fixture
-def reservation(tmp_path):
+def reservation(tmp_path, inventory):
     config = GenerationConfig()
     store = StateStore(tmp_path, config.source_system)
     store.initialize(config)
-    store.advance(store.reserve(uuid4(), ReservationConfig(config)))
+    initial = store.reserve(uuid4(), ReservationConfig(config))
+    store.advance(initial, inventory(initial))
     anomalies = AnomalyConfig(
         enabled=True, duplicate_record=0.01, broken_reference=0.01
     )

@@ -35,7 +35,7 @@ The table covers the full milestone. GenerationConfig currently accepts the init
 
 For each trial choose distinct genotypes of the matching crop. Place each once per replication, with distinct plot numbers. Generate one observation per specified trait per plot. The default clean batch contains 2 crops, 2 seasons, 5 locations, 100 genotypes, 10 trials, 1,500 plots, 4 traits and 6,000 observations. That totals **7,623 data rows**, excluding headers.
 
-For reproducibility, fix all inputs, source state, generator and Python versions. Compare CSV bytes across separate empty roots. A seed alone cannot fix timestamps or UUIDs. For incremental batches, persist identifier allocation and reuse parent IDs. Reject incremental mode until that state is available. Local state storage is available. Automated recovery remains planned.
+For reproducibility, fix all inputs, source state, generator and Python versions. Compare CSV bytes across separate empty roots. A seed alone cannot fix timestamps or UUIDs. For incremental batches, persist identifier allocation and reuse parent IDs. Reject incremental mode until that state is available. The local coordinator recovers pending requests from persisted source state.
 
 ### Anomaly controls
 
@@ -175,7 +175,7 @@ Even with 60 duplicate observations in the initial export, the second allocation
 
 Temporary-directory tests exercise missing files, unsafe paths, unsupported versions, malformed state, reference corruption, pending retries, conflicts and exhausted plot capacity. Simulated interruption before replacement preserved the pending reservation. Interruption after replacement exposed the complete new revision. A separate process reopened an identical pending allocation including the UUID, timestamp and fingerprint. Fixed initial datasets matched the pre-change generator for seeds 0, 42 and 101.
 
-The low-level advance operation cannot verify publication by itself. Tests simulate that precondition to exercise state transitions. Do not use this API as a completed-request ledger. There is no automatic history lookup or source recovery coordinator yet.
+The low-level advance operation cannot verify publication by itself. Step 1.4.3.3 adds a coordinator that verifies publication and supplies the matching manifest to this transition.
 
 ### Step 1.4.3.2 — Incremental generation
 
@@ -191,12 +191,21 @@ Initial random streams keep their original seeds. Each incremental stream also u
 
 The local test verified all three manifests after moving state and staging offline. The 10,627 rows include 113 reference records delivered once. A separate 1% duplicate test exported 1,212 observations while reserving 1,200 clean IDs. The next observation remains `OBS007201`.
 
-Broken references now use `PLT900000`. Generator compatibility marker 2 rejects pending requests saved by marker 1 because replay could change their output. Resolve any pending work with its original generator before upgrading. The state and CSV formats stay at 1.0.0.
+Broken references now use `PLT900000`. Generator compatibility marker 2 rejects pending requests saved by marker 1 because replay could change their output. Resolve any pending work with its original generator before upgrading. Both formats remained at 1.0.0 in Step 1.4.3.2.
+
+### Step 1.4.3.3 — Publication coordination and recovery
+
+The [runnable example](../../README.md#run-and-retry-three-local-deliveries) demonstrates six calls for three requests. The coordinator uses private state 2.0.0 and generator marker 2. The CSV contract remains 1.0.0. Read [ADR 0005](../decisions/0005-generation-coordination-and-recovery.md) before working with older state.
+
+Six calls published three batches with 22 CSV files and 10,627 rows. Retrying the first request after both increments returned revision 1. The source remained at revision 3 with no pending work and next IDs `TRL0015`, `PLT002101` and `OBS008401`.
+
+Recovery tests interrupted generation at ten points from reservation through state replacement. Existing published files retained their bytes and inode identities. Two additional subprocess experiments exited abruptly before publication and after publication before independent verification. Each retry used a different Python hash seed and reproduced the staged manifest bytes. Incremental duplicates increased exported rows while the counters advanced by clean counts.
+
+A caller must keep the original request UUID. A new UUID may generate a new delivery. Completed retries depend on the original manifest and parts remaining available. The coordinator stops on missing or corrupted completed data. Only application interruption on a single-writer local filesystem has been tested.
 
 ### Remaining work
 
-1. **1.4.3.3** Coordinate verified publication, completed request history and recovery.
-2. **1.4.4** Add command-line execution and logging.
-3. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
+1. **1.4.4** Add command-line execution and logging.
+2. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
 
 Each step requires approval. Workspace execution and cloud publication semantics remain untested.

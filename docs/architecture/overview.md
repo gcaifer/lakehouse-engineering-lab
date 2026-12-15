@@ -27,4 +27,6 @@ For dev, evaluate a lakehouse_lab_dev catalog with landing, bronze, silver, gold
 
 ## Private state for a continuing source
 
-[Source state](../decisions/0004-persistent-source-state.md) lives in a separate, producer-only root such as `data/source_state/`. It records clean references and pending allocations. Ingestion must track its own processing progress independently. The local generator consumes a pending reservation and its clean snapshot. The caller verifies publication before advancing state. A crash between these operations requires reconciliation. Automated recovery remains planned.
+[Source state](../decisions/0004-persistent-source-state.md) lives in a separate, producer-only root such as `data/source_state/`. It stores clean references, at most one pending allocation and the completed request history. Ingestion must track its own processing progress independently.
+
+The [local coordinator](../decisions/0005-generation-coordination-and-recovery.md) regenerates a pending request in an isolated staging attempt. It reuses matching published files, verifies the completed delivery and atomically commits the source counters and history. A retry after this commit checks the original published bytes and returns the recorded revision. The delivery root must remain stable across executions.

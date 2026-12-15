@@ -8,21 +8,19 @@ from decimal import Decimal
 from hashlib import sha256
 from uuid import UUID, uuid4
 
+from lakehouse_lab.delivery import BatchManifest
 from lakehouse_lab.delivery.schema import Mode
 
-from .anomaly_config import OBSERVATION_SCENARIOS, AnomalyConfig
+from .anomaly_config import HEIGHT_SCENARIOS, OBSERVATION_SCENARIOS, AnomalyConfig
 from .config import GenerationConfig
+from .history import CompletedRequest, StateError
 from .reference_data import ReferenceData
 
-STATE_VERSION = "1.0.0"
+STATE_VERSION = "2.0.0"
 # Bump when the same inputs no longer reproduce a pending batch.
 GENERATOR_VERSION = "2"
 RESERVED_PLOT_START = 900_000
 RESERVED_PLOT_END = 999_999
-
-
-class StateError(ValueError):
-    """An invalid state or request would make allocation unsafe."""
 
 
 def validate_source(name: str) -> None:
@@ -72,9 +70,34 @@ class ReservationConfig:
         ):
             raise StateError("Incremental batches contain no locations")
 
+    def expected_counts(self) -> dict[str, int]:
+        """Compute exported row counts, including duplicates, before reserving."""
+        generation = self.generation
+        plots = (
+            generation.trials * generation.genotypes_per_trial * generation.replications
+        )
+        observations = 4 * plots
+        if sum(self.anomalies.count(k, observations) for k in HEIGHT_SCENARIOS) > plots:
+            raise StateError("Too many height anomalies for reserved plots")
+        counts = dict(
+            trials=generation.trials,
+            plots=plots,
+            observations=observations
+            + self.anomalies.count("duplicate_record", observations),
+        )
+        if self.mode == "initial":
+            counts.update(
+                crops=generation.crops,
+                seasons=generation.seasons,
+                locations=generation.locations,
+                genotypes=generation.crops * generation.genotypes_per_crop,
+                traits=4,
+            )
+        return counts
+
     def normalized(self) -> dict:
         generation = asdict(self.generation)
-        # Mode belongs to the reservation until incremental generation is supported.
+        # The reservation owns the delivery mode.
         generation.pop("mode")
         if self.generation.batch_id is not None:
             generation["batch_id"] = str(self.generation.batch_id)
@@ -171,6 +194,7 @@ class SourceState:
     next_identifiers: NextIdentifiers = NextIdentifiers()
     last_completed_batch_id: UUID | None = None
     pending_request: PendingRequest | None = None
+    completed_requests: tuple[CompletedRequest, ...] = ()
 
     def __post_init__(self) -> None:
         validate_source(self.source_system)
@@ -181,21 +205,32 @@ class SourceState:
         if type(self.revision) is not int or self.revision < 0:
             raise StateError("Invalid state revision")
         ids = self.next_identifiers
-        if self.revision == 0:
-            if ids != NextIdentifiers() or self.last_completed_batch_id is not None:
-                raise StateError("Invalid uninitialized counters or batch")
-        elif not isinstance(self.last_completed_batch_id, UUID) or not (
-            self.revision < ids.trial <= ids.plot
-            and ids.observation == 1 + 4 * (ids.plot - 1)
+        cursor = NextIdentifiers()
+        requests, batches = set(), set()
+        last = None
+        for revision, entry in enumerate(self.completed_requests, 1):
+            if entry.request_id in requests or entry.batch_id in batches:
+                raise StateError("Duplicate request or batch in history")
+            if entry.revision != revision or entry.identifiers.start != cursor:
+                raise StateError("Discontinuous completion history")
+            cursor = entry.identifiers.stop
+            last = entry.batch_id
+            requests.add(entry.request_id)
+            batches.add(last)
+        if (
+            len(self.completed_requests) != self.revision
+            or cursor != ids
+            or last != self.last_completed_batch_id
         ):
-            raise StateError("Inconsistent committed counters or batch")
+            raise StateError("Committed state differs from history")
         pending = self.pending_request
         if pending and (
             pending.base_revision != self.revision
             or pending.identifiers.start != ids
             or pending.config.generation.source_system != self.source_system
             or pending.config.mode != self.next_mode
-            or pending.batch_id == self.last_completed_batch_id
+            or pending.batch_id in batches
+            or pending.request_id in requests
         ):
             raise StateError("Pending request does not match committed state")
 
@@ -213,6 +248,10 @@ class SourceState:
                 return self
             raise StateError("Resolve the pending request before changing inputs")
         generation = config.generation
+        # Reject impossible deliveries before they can block all later requests.
+        allocation = Reservation.allocate(self.next_identifiers, generation)
+        if max(config.expected_counts().values()) > 9999 * config.rows_per_file:
+            raise StateError("Delivery exceeds 9999 files per entity")
         pending = PendingRequest(
             request_id,
             generation.batch_id or uuid4(),
@@ -221,11 +260,13 @@ class SourceState:
             ).astimezone(UTC),
             self.revision,
             config,
-            Reservation.allocate(self.next_identifiers, generation),
+            allocation,
         )
         return replace(self, pending_request=pending)
 
-    def advance(self, pending: PendingRequest) -> "SourceState":
+    def advance(
+        self, pending: PendingRequest, manifest: BatchManifest
+    ) -> "SourceState":
         """The coordinator must verify publication before requesting this transition."""
         if self.pending_request is None or pending != self.pending_request:
             raise StateError("No matching pending request")
@@ -235,6 +276,10 @@ class SourceState:
             next_identifiers=pending.identifiers.stop,
             last_completed_batch_id=pending.batch_id,
             pending_request=None,
+            completed_requests=(
+                *self.completed_requests,
+                CompletedRequest.from_verified(pending, manifest),
+            ),
         )
 
 
