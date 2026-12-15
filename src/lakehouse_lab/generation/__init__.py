@@ -5,6 +5,7 @@ from lakehouse_lab.delivery import verify_batch
 from .anomalies import InjectionResult, inject_anomalies
 from .anomaly_config import AnomalyConfig
 from .config import GenerationConfig
+from .coordinator import ExecutionStatus, GenerationResult, execute_generation
 from .generator import generate_dataset
 from .incremental import generate_reserved_dataset
 from .models import GeneratedDataset
@@ -13,6 +14,9 @@ from .serialization import SerializationResult, StagedFile, serialize_dataset
 from .source_records import SourceDataset, to_source_records
 
 __all__ = [
+    "execute_generation",
+    "GenerationResult",
+    "ExecutionStatus",
     "verify_batch",
     "prepare_batch",
     "publish_batch",
