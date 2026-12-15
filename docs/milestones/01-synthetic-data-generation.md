@@ -221,11 +221,17 @@ Steps 1.5.1.3b–d verified the uploaded wheel and notebook, ran the serverless 
 
 Step 1.5.1.3e.1 records the [experimental evidence](../experiments/0001-databricks-filesystem-compatibility.md) and [proposed ADR 0007](../decisions/0007-portable-generation-storage.md). Driver-local staging can reuse the existing serializer. The volume needs a different publication mechanism. Delta-backed operational state is a candidate pending validation.
 
+### Step 1.5.2.1a — Storage interfaces
+
+The [storage protocols](../../src/lakehouse_lab/generation/storage.py) separate source state transitions from batch publication. `SourceStateRepository` follows the existing `StateStore` signatures. `BatchPublisher.verify` takes a batch UUID and an expected SHA-256 digest so a completed request can be verified after staging disappears. It returns the manifest and its path for the existing generation result.
+
+The coordinator still uses the local functions directly. The local publisher adapter and coordinator changes follow in separate increments.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.1 | Introduce storage interfaces and refactor the coordinator locally | Existing CLI, Python API and local recovery tests remain green |
+| 1.5.2.1b–d | Adapt local storage, inject it into the coordinator and test recovery | Existing CLI, Python API and local recovery tests remain green |
 | 1.5.2.2 | Evaluate managed publication | Overwrite protection, interrupted uploads, marker visibility and safe retries |
 | 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
