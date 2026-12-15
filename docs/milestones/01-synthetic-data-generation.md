@@ -211,8 +211,15 @@ An isolated Python 3.12 environment installed the wheel without development pack
 
 Subprocess tests also blocked the publication destination, confirmed exit 6, inspected the pending request and resumed it with the same batch UUID after restoring the destination. An altered CSV produced exit 5. These experiments used temporary local storage.
 
+### Step 1.5.1 — Platform inventory and diagnostic preparation
+
+The workspace inventory confirmed a Unity Catalog metastore and compatible CPU environment metadata. The owner created the dev catalog through Catalog Explorer using default storage after the CLI creation endpoint required a metastore storage root. The metadata schema and internal managed volume were subsequently created and verified through the CLI.
+
+Step 1.5.1.3a added a disabled-by-default source notebook and reusable storage probes. The [local experiment](../experiments/0001-databricks-filesystem-compatibility.md) passed all 40 initial probes and five read-only persistence checks from an isolated wheel. The [runbook](../runbooks/filesystem-compatibility.md) describes how to retain independent evidence and interpret failures. These results cover local temporary storage only.
+
 ### Remaining work
 
-1. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
+1. **1.5.1.3b–e** Upload the reviewed artifacts, run the managed comparison, verify persistence separately and evaluate the evidence.
+2. **1.5.2–5** Select the managed storage architecture, deploy a manual generator job and verify initial delivery, incremental delivery and recovery.
 
 Each step requires approval. Workspace execution and cloud publication semantics remain untested.
