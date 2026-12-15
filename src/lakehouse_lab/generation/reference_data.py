@@ -1,5 +1,6 @@
 """Synthetic reference records shared by all trials in a delivery."""
 
+from dataclasses import dataclass
 from datetime import date
 from random import Random
 
@@ -51,3 +52,25 @@ def generate_genotypes(crops: tuple[Crop, ...], count: int) -> tuple[Genotype, .
         for offset, crop in enumerate(crops)
         for i in range(1, count + 1)
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ReferenceData:
+    """Clean reference collections shared by generation and source initialization."""
+
+    crops: tuple[Crop, ...]
+    seasons: tuple[Season, ...]
+    locations: tuple[Location, ...]
+    genotypes: tuple[Genotype, ...]
+    traits: tuple[Trait, ...]
+
+    @classmethod
+    def from_config(cls, config: GenerationConfig) -> "ReferenceData":
+        crops = CROPS[: config.crops]
+        return cls(
+            crops,
+            generate_seasons(config),
+            generate_locations(config.locations, Random(f"{config.seed}:reference")),
+            generate_genotypes(crops, config.genotypes_per_crop),
+            TRAITS,
+        )

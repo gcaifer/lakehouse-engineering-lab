@@ -155,10 +155,33 @@ Tests interrupted installation after three of eight files, after all eight files
 
 All 141 local tests passed. A separate wheel smoke test terminated a publisher process immediately after its third CSV installation. A fresh process reused those three files and installed five more. With staging moved offline, a third process verified all 7,623 records without importing generation. An abrupt exit can leave hidden temporary names. Restrict discovery to control JSON files and their listed CSVs.
 
+## 1.4.3.1 Persistent state and identifier allocation · 2026-12-15
+
+The [state decision](../decisions/0004-persistent-source-state.md) and [temporary example](../../README.md) describe the private API. The source state format starts at 1.0.0. A separate generator compatibility marker protects pending replay. No changes to the CSV schema or the public stateless generation API are required.
+
+### Reading a reservation
+
+Ranges include the start and exclude the stop. Size them from clean records. Each trial contributes genotypes per trial × replications plots and each plot contributes four observations.
+
+| Reservation | Trials | Plots | Observations |
+| --- | --- | --- | --- |
+| Initial ten trials | 1–10 | 1–1,500 | 1–6,000 |
+| Next two trials | 11–12 | 1,501–1,800 | 6,001–7,200 |
+| Another two trials | 13–14 | 1,801–2,100 | 7,201–8,400 |
+
+Even with 60 duplicate observations in the initial export, the second allocation begins at 6,001. The state API models these ranges without emitting incremental data. ReservationConfig owns the intended mode. GenerationConfig continues to accept initial generation only.
+
+### Verification and limits
+
+Temporary-directory tests exercise missing files, unsafe paths, unsupported versions, malformed state, reference corruption, pending retries, conflicts and exhausted plot capacity. Simulated interruption before replacement preserved the pending reservation. Interruption after replacement exposed the complete new revision. A separate process reopened an identical pending allocation including the UUID, timestamp and fingerprint. Fixed initial datasets matched the pre-change generator for seeds 0, 42 and 101.
+
+The low-level advance operation cannot verify publication by itself. Tests simulate that precondition to exercise state transitions. Do not use this API as a completed-request ledger. There is no automatic history lookup or source recovery coordinator yet.
+
 ### Remaining work
 
-1. **1.4.3** Support incremental identity and persistent source state.
-2. **1.4.4** Add command-line execution and logging.
-3. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
+1. **1.4.3.2** Integrate reference reuse, sequence offsets, reserved anomaly IDs and three-entity incremental deliveries.
+2. **1.4.3.3** Coordinate verified publication, completed request history and recovery.
+3. **1.4.4** Add command-line execution and logging.
+4. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
 
 Each step requires approval. Workspace execution and cloud publication semantics remain untested.

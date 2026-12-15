@@ -1,0 +1,237 @@
+"""Source identity, clean sequence allocation and pending work. No filesystem I/O."""
+
+import json
+import re
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from hashlib import sha256
+from typing import Literal
+from uuid import UUID, uuid4
+
+from .anomaly_config import OBSERVATION_SCENARIOS, AnomalyConfig
+from .config import GenerationConfig
+
+STATE_VERSION = "1.0.0"
+# Bump when the same inputs no longer reproduce a pending batch.
+GENERATOR_VERSION = "1"
+RESERVED_PLOT_START = 900_000
+RESERVED_PLOT_END = 999_999
+type Mode = Literal["initial", "incremental"]
+
+
+class StateError(ValueError):
+    """An invalid state or request would make allocation unsafe."""
+
+
+def validate_source(name: str) -> None:
+    if not isinstance(name, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", name
+    ):
+        raise StateError("Expected a safe source_system directory name")
+
+
+def canonical_json(value: object) -> bytes:
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode()
+
+
+def _rate_text(value: int | float | Decimal) -> str:
+    # Keep the exact decimal spelling without context-dependent rounding.
+    text = format(Decimal(str(value)), "f")
+    return (text.rstrip("0").rstrip(".") if "." in text else text) if value else "0"
+
+
+@dataclass(frozen=True, slots=True)
+class ReservationConfig:
+    """Requested inputs. Automatic metadata is assigned only after fingerprinting."""
+
+    generation: GenerationConfig
+    mode: Mode = "initial"
+    anomalies: AnomalyConfig = AnomalyConfig()
+    rows_per_file: int = 10_000
+
+    def __post_init__(self) -> None:
+        validate_source(self.generation.source_system)
+        # A reloaded request must compare equal even for rates such as float 0.1.
+        rates = {
+            name: Decimal(_rate_text(getattr(self.anomalies, name)))
+            for name in (*OBSERVATION_SCENARIOS, "invalid_category")
+        }
+        object.__setattr__(self, "anomalies", replace(self.anomalies, **rates))
+        if self.mode not in ("initial", "incremental"):
+            raise StateError("Unknown reservation mode")
+        if type(self.rows_per_file) is not int or self.rows_per_file < 1:
+            raise StateError("rows_per_file must be a positive integer")
+        if (
+            self.mode == "incremental"
+            and self.anomalies.enabled
+            and self.anomalies.invalid_category
+        ):
+            raise StateError("Incremental batches contain no locations")
+
+    def normalized(self) -> dict:
+        generation = asdict(self.generation)
+        # Mode belongs to the reservation until incremental generation is supported.
+        generation.pop("mode")
+        if self.generation.batch_id is not None:
+            generation["batch_id"] = str(self.generation.batch_id)
+        if self.generation.generated_at is not None:
+            generation["generated_at"] = self.generation.generated_at.isoformat()
+        anomalies = asdict(self.anomalies)
+        for name, rate in anomalies.items():
+            if name not in ("seed", "enabled"):
+                anomalies[name] = _rate_text(rate)
+        return dict(
+            mode=self.mode,
+            generation=generation,
+            anomalies=anomalies,
+            rows_per_file=self.rows_per_file,
+        )
+
+    @property
+    def fingerprint(self) -> str:
+        return sha256(canonical_json(self.normalized())).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class NextIdentifiers:
+    trial: int = 1
+    plot: int = 1
+    observation: int = 1
+
+    def __post_init__(self) -> None:
+        if any(
+            type(n) is not int or n < 1
+            for n in (self.trial, self.plot, self.observation)
+        ):
+            raise StateError("Identifiers must be positive integers")
+        # The first reserved value is a valid exhausted cursor, never an allocation.
+        if self.plot > RESERVED_PLOT_START:
+            raise StateError("Plot sequence exhausted before the anomaly range")
+
+
+@dataclass(frozen=True, slots=True)
+class Reservation:
+    start: NextIdentifiers
+    stop: NextIdentifiers
+
+    @classmethod
+    def allocate(
+        cls, start: NextIdentifiers, config: GenerationConfig
+    ) -> "Reservation":
+        plots = config.trials * config.genotypes_per_trial * config.replications
+        return cls(
+            start,
+            NextIdentifiers(
+                start.trial + config.trials,
+                start.plot + plots,
+                start.observation + 4 * plots,
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PendingRequest:
+    request_id: UUID
+    batch_id: UUID
+    generated_at: datetime
+    base_revision: int
+    config: ReservationConfig
+    identifiers: Reservation
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.request_id, UUID) or not isinstance(self.batch_id, UUID):
+            raise StateError("Request and batch identifiers must be UUIDs")
+        if type(self.base_revision) is not int or self.base_revision < 0:
+            raise StateError("Invalid base revision")
+        if (
+            not isinstance(self.generated_at, datetime)
+            or self.generated_at.tzinfo != UTC
+            or self.generated_at.microsecond
+        ):
+            raise StateError("Expected a UTC timestamp at second precision")
+        generation = self.config.generation
+        if generation.batch_id not in (
+            None,
+            self.batch_id,
+        ) or generation.generated_at not in (None, self.generated_at):
+            raise StateError("Explicit metadata differs from pending delivery")
+        if self.identifiers != Reservation.allocate(self.identifiers.start, generation):
+            raise StateError("Reserved identifiers differ from clean counts")
+
+
+@dataclass(frozen=True, slots=True)
+class SourceState:
+    source_system: str
+    reference_sha256: str
+    revision: int = 0
+    next_identifiers: NextIdentifiers = NextIdentifiers()
+    last_completed_batch_id: UUID | None = None
+    pending_request: PendingRequest | None = None
+
+    def __post_init__(self) -> None:
+        validate_source(self.source_system)
+        if not isinstance(self.reference_sha256, str) or not re.fullmatch(
+            "[0-9a-f]{64}", self.reference_sha256
+        ):
+            raise StateError("Invalid reference checksum")
+        if type(self.revision) is not int or self.revision < 0:
+            raise StateError("Invalid state revision")
+        ids = self.next_identifiers
+        if self.revision == 0:
+            if ids != NextIdentifiers() or self.last_completed_batch_id is not None:
+                raise StateError("Invalid uninitialized counters or batch")
+        elif not isinstance(self.last_completed_batch_id, UUID) or not (
+            self.revision < ids.trial <= ids.plot
+            and ids.observation == 1 + 4 * (ids.plot - 1)
+        ):
+            raise StateError("Inconsistent committed counters or batch")
+        pending = self.pending_request
+        if pending and (
+            pending.base_revision != self.revision
+            or pending.identifiers.start != ids
+            or pending.config.generation.source_system != self.source_system
+            or pending.config.mode != self.next_mode
+            or pending.batch_id == self.last_completed_batch_id
+        ):
+            raise StateError("Pending request does not match committed state")
+
+    @property
+    def next_mode(self) -> Mode:
+        return "initial" if self.revision == 0 else "incremental"
+
+    def reserve(self, request_id: UUID, config: ReservationConfig) -> "SourceState":
+        """Reserve half-open ranges without advancing the committed counters."""
+        if self.pending_request:
+            if (
+                self.pending_request.request_id == request_id
+                and self.pending_request.config.fingerprint == config.fingerprint
+            ):
+                return self
+            raise StateError("Resolve the pending request before changing inputs")
+        generation = config.generation
+        pending = PendingRequest(
+            request_id,
+            generation.batch_id or uuid4(),
+            (
+                generation.generated_at or datetime.now(UTC).replace(microsecond=0)
+            ).astimezone(UTC),
+            self.revision,
+            config,
+            Reservation.allocate(self.next_identifiers, generation),
+        )
+        return replace(self, pending_request=pending)
+
+    def advance(self, pending: PendingRequest) -> "SourceState":
+        """The coordinator must verify publication before requesting this transition."""
+        if self.pending_request is None or pending != self.pending_request:
+            raise StateError("No matching pending request")
+        return replace(
+            self,
+            revision=self.revision + 1,
+            next_identifiers=pending.identifiers.stop,
+            last_completed_batch_id=pending.batch_id,
+            pending_request=None,
+        )

@@ -129,3 +129,7 @@ Keep the test-only corruption manifest outside all three paths. The completion m
 ## Version policy
 
 Version the contract independently of the package. Patch revisions clarify wording, minor versions add compatible optional manifest metadata, and major versions change headers, required fields, types, units, null encoding or grain. Consumers must explicitly support the declared version before processing. Preserve historical contracts for replay.
+
+## Producer state boundary
+
+Source state versions, request IDs, reserved counters, clean snapshots and configuration fingerprints stay private to the producer. The public delivery identity remains the batch UUID. A pending reservation does not signal a complete delivery. Contract v1.0.0 remains unchanged and the current serializer and reader still support initial deliveries only.

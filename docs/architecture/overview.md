@@ -24,3 +24,7 @@ A source observation will describe a trait measured on a plot on a date. For exa
 See [the local publication decision](../decisions/0003-immutable-batch-publication.md). Begin ingestion with manual batch runs and safe reruns. Keep staging and checkpoints outside the published path. Verify storage completion semantics before enabling discovery. Evaluate arrival triggers only after testing duplicate delivery and retries.
 
 For dev, evaluate a lakehouse_lab_dev catalog with landing, bronze, silver, gold and metadata schemas. If catalog creation is restricted, evaluate prefixed schemas in a writable catalog. Resolve identifiers at runtime. No storage resources exist in this project yet.
+
+## Private state for a continuing source
+
+[Source state](../decisions/0004-persistent-source-state.md) lives in a separate, producer-only root such as `data/source_state/`. It records clean references and pending allocations. Ingestion must track its own processing progress independently. The local state API is available for testing. Connecting it to generation and verified publication is planned for later steps.

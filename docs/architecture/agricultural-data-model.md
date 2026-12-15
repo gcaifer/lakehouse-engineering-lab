@@ -68,6 +68,10 @@ erDiagram
     }
 ```
 
+## Allocation for a continuing source
+
+The state allocator assigns legitimate plots from `PLT000001` through `PLT899999`. It reserves `PLT900000` through `PLT999999` for deliberate broken references. An exclusive next cursor of 900000 means exhaustion. The allocator rejects a request crossing that boundary before recording it. The existing stateless anomaly injector will adopt the reserved range in Step 1.4.3.2.
+
 ## Data dictionary
 
 All listed fields and the three shared delivery fields are required and non-null in clean data. Each ID is a case-sensitive string with the indicated prefix and a nonzero sequence of ASCII digits padded on the left to at least three places. Use six places for plots and observations and four for trials and genotypes. Preserve leading zeros. Foreign keys use the parent's format and reference its primary key within the same source system.
