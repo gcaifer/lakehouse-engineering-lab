@@ -4,6 +4,8 @@ How can we trace a trial summary back to individual plot measurements, even when
 
 **Milestone 0** provides an installable Python package, a packaging test and a CI workflow. The generator, ingestion pipeline and deployments are planned. No workspace credentials or Java installation are needed for the current checks.
 
+**Sub-milestone 1.1** specifies the [agricultural model](docs/architecture/agricultural-data-model.md), [CSV contract](docs/contracts/csv-source-contract.md) and [generator configuration](docs/milestones/01-synthetic-data-generation.md). These documents describe planned behavior.
+
 ## Run the foundation on Ubuntu
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) (tested with 0.13.15). If the user installation directory is missing from your shell path, run `export PATH="$HOME/.local/bin:$PATH"`. From the repository root, run

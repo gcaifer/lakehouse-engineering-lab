@@ -1,6 +1,6 @@
 # Planned data flow
 
-Only the Python package foundation exists today. The two planned jobs will exchange files through an explicit CSV contract.
+The Python foundation is implemented. The [agricultural model](agricultural-data-model.md), [CSV contract](../contracts/csv-source-contract.md) and [generation plan](../milestones/01-synthetic-data-generation.md) describe how the two future jobs will exchange data.
 
 ```mermaid
 flowchart LR
@@ -13,7 +13,8 @@ flowchart LR
         V --> M
         A --> M
     end
-    L --> B
+    L --> C[Verify completion manifest]
+    C --> B
 ```
 
 A source observation will describe a trait measured on a plot on a date. For example, Bronze should retain the source text for a height measurement and its delivery identity. Silver should quarantine an unparseable height while flagging an unusual numeric height for review. Gold can then count accepted measurements by trial. Preserve original files for replay and keep deliberate anomaly labels outside ingestion.
