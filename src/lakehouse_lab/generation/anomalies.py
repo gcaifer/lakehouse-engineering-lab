@@ -7,6 +7,7 @@ from uuid import UUID
 from .anomaly_config import HEIGHT_SCENARIOS, OBSERVATION_SCENARIOS, AnomalyConfig
 from .models import GeneratedDataset
 from .source_records import SourceDataset, to_source_records
+from .state import RESERVED_PLOT_START
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,14 +54,6 @@ def _observation_plan(
     return plan
 
 
-def _absent_plot_id(data: GeneratedDataset) -> str:
-    existing = {plot.plot_id for plot in data.plots}
-    number = len(existing) + 1
-    while f"PLT{number:06}" in existing:
-        number += 1
-    return f"PLT{number:06}"
-
-
 def inject_anomalies(
     dataset: GeneratedDataset, config: AnomalyConfig
 ) -> InjectionResult:
@@ -68,6 +61,8 @@ def inject_anomalies(
     if not config.enabled:
         return InjectionResult(to_source_records(dataset), ())
 
+    if dataset.mode == "incremental" and config.invalid_category:
+        raise ValueError("Incremental batches contain no locations")
     plan = _observation_plan(dataset, config)
     location_count = config.count("invalid_category", len(dataset.locations))
     plan["invalid_category"] = Random(f"{config.seed}:anomalies:locations").sample(
@@ -79,7 +74,7 @@ def inject_anomalies(
         "missing_value": ("observed_value", None),
         "invalid_data_type": ("observed_value", "abc"),
         "invalid_date": ("observation_date", "2025-02-30"),
-        "broken_reference": ("plot_id", _absent_plot_id(dataset)),
+        "broken_reference": ("plot_id", f"PLT{RESERVED_PLOT_START:06}"),
         "invalid_category": ("region", "UNKNOWN_REGION"),
     }
 

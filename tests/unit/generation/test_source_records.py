@@ -13,7 +13,7 @@ def test_every_row_follows_documented_headers(dataset):
         re.findall(r"### (\w+)\n\n```csv\n(.*)", contract.read_text(encoding="utf-8"))
     )
     source = to_source_records(dataset)
-    assert {f.name for f in fields(source)} == headers.keys()
+    assert {f.name for f in fields(source)} - {"mode"} == headers.keys()
     for entity, header in headers.items():
         rows = getattr(source, entity)
         assert len(rows) == len(getattr(dataset, entity))
