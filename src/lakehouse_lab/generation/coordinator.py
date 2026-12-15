@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from lakehouse_lab.delivery import FileIntegrityError, verify_batch
 from lakehouse_lab.delivery.schema import Mode
@@ -17,7 +17,7 @@ from .serialization import serialize_dataset
 from .state import ReservationConfig
 from .state_store import StateStore
 
-type ExecutionStatus = Literal["published", "already_completed"]
+type ExecutionStatus = Literal["published", "resumed", "already_completed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +82,8 @@ def execute_generation(
     pending = store.reserve(request_id, config)
     data = generate_reserved_dataset(pending, references)
     source = inject_anomalies(data, pending.config.anomalies).dataset
-    staged = serialize_dataset(source, staging_root, pending.config.rows_per_file)
+    attempt = checked_path(Path(staging_root), f"{request_id}/{uuid4()}")
+    staged = serialize_dataset(source, attempt, pending.config.rows_per_file)
     prepared = prepare_batch(staged)
     published = publish_batch(prepared.batch_directory, root)
     path = published.manifest_path
@@ -90,4 +91,9 @@ def execute_generation(
     if verified != prepared.manifest or path.read_bytes() != verified.to_bytes():
         raise FileIntegrityError("Published manifest differs from prepared delivery")
     committed = store.advance(pending, verified)
-    return _result(committed.completed_requests[-1], "published", path)
+    status = (
+        "resumed"
+        if state.pending_request or published.status != "published"
+        else "published"
+    )
+    return _result(committed.completed_requests[-1], status, path)
