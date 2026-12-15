@@ -1,5 +1,9 @@
 """Field trial CSV contract v1.0.0 in wire order."""
 
+from typing import Literal
+
+type Mode = Literal["initial", "incremental"]
+
 METADATA = ("source_system", "batch_id", "generated_at")
 COLUMNS = {
     "crops": ("crop_id", "crop_name"),
@@ -24,3 +28,14 @@ COLUMNS = {
         "observed_value",
     ),
 }
+
+INITIAL_ENTITIES = tuple(COLUMNS)
+INCREMENTAL_ENTITIES = ("trials", "plots", "observations")
+
+
+def entities_for_mode(mode: Mode) -> tuple[str, ...]:
+    if mode == "initial":
+        return INITIAL_ENTITIES
+    if mode == "incremental":
+        return INCREMENTAL_ENTITIES
+    raise ValueError("Unsupported delivery mode")

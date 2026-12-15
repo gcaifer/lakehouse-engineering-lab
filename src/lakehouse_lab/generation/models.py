@@ -5,6 +5,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
+from lakehouse_lab.delivery.schema import Mode
+
 
 @dataclass(frozen=True, slots=True)
 class Crop:
@@ -82,3 +84,4 @@ class GeneratedDataset:
     plots: tuple[Plot, ...]
     traits: tuple[Trait, ...]
     observations: tuple[Observation, ...]
+    mode: Mode = "initial"

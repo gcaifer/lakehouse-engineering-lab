@@ -1,9 +1,10 @@
 import random
 from collections import Counter
-from dataclasses import fields, replace
+from dataclasses import replace
 
 import pytest
 
+from lakehouse_lab.delivery.schema import COLUMNS
 from lakehouse_lab.generation import (
     AnomalyConfig,
     GenerationConfig,
@@ -110,16 +111,13 @@ def test_default_demo_counts_and_isolation():
     }
     assert len({(e.entity_name, e.source_row_index) for e in result.manifest}) == 451
     assert len(result.dataset.observations) == 6060
-    assert (
-        sum(len(getattr(result.dataset, f.name)) for f in fields(result.dataset))
-        == 7683
-    )
+    assert sum(len(getattr(result.dataset, entity)) for entity in COLUMNS) == 7683
     affected = {(e.entity_name, e.output_row_index) for e in result.manifest}
-    for f in fields(before):
-        original = getattr(before, f.name)
-        for i, row in enumerate(getattr(result.dataset, f.name)):
+    for entity in COLUMNS:
+        original = getattr(before, entity)
+        for i, row in enumerate(getattr(result.dataset, entity)):
             assert row.keys() == original[0].keys()
-            if (f.name, i) not in affected:
+            if (entity, i) not in affected:
                 assert row == original[i]
 
 

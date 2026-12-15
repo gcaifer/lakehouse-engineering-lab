@@ -1,4 +1,4 @@
-"""Canonical, producer-independent delivery inventory for initial CSV batches."""
+"""Canonical, producer-independent delivery inventory for CSV batches."""
 
 import json
 import re
@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
-from .schema import COLUMNS
+from .schema import COLUMNS, Mode, entities_for_mode
 
 
 class DeliveryError(Exception):
@@ -53,12 +53,12 @@ class BatchManifest:
     batch_id: str
     source_system: str
     generated_at: str
-    mode: str
+    mode: Mode
     files: tuple[FileEntry, ...]
 
     def __post_init__(self) -> None:
-        if self.schema_version != "1.0.0" or self.mode != "initial":
-            raise ManifestValidationError("Unsupported version or delivery mode")
+        if self.schema_version != "1.0.0":
+            raise ManifestValidationError("Unsupported schema version")
         if not isinstance(self.source_system, str) or self.source_system.strip() in (
             "",
             r"\N",
@@ -78,19 +78,24 @@ class BatchManifest:
 
         compact = self.generated_at.replace("-", "").replace(":", "")
         counts = Counter()
+        nonempty = set()
         for entry in sorted(self.files, key=lambda item: item.path):
             entity = entry.entity
             counts[entity] += 1
+            if entry.record_count:
+                nonempty.add(entity)
             name = f"{entity}_{compact}_{self.batch_id}_{counts[entity]:04}.csv"
             expected = f"published/{self.batch_id}/{entity}/{name}"
             if counts[entity] > 9999 or entry.path != expected:
                 raise ManifestValidationError(
                     f"Expected unique contiguous path {expected}"
                 )
-        if counts.keys() != COLUMNS.keys():
-            raise ManifestValidationError(
-                "An initial batch requires all eight entities"
-            )
+        try:
+            required = entities_for_mode(self.mode)
+        except ValueError as exc:
+            raise ManifestValidationError(str(exc)) from exc
+        if counts.keys() != set(required) or nonempty != set(required):
+            raise ManifestValidationError(f"Expected {self.mode} entities {required}")
 
     @property
     def record_count(self) -> int:

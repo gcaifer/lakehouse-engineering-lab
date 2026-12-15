@@ -35,7 +35,7 @@ The table covers the full milestone. GenerationConfig currently accepts the init
 
 For each trial choose distinct genotypes of the matching crop. Place each once per replication, with distinct plot numbers. Generate one observation per specified trait per plot. The default clean batch contains 2 crops, 2 seasons, 5 locations, 100 genotypes, 10 trials, 1,500 plots, 4 traits and 6,000 observations. That totals **7,623 data rows**, excluding headers.
 
-For reproducibility, fix all inputs, source state, generator and Python versions. Compare CSV bytes across separate empty roots. A seed alone cannot fix timestamps or UUIDs. For incremental batches, persist identifier allocation and reuse parent IDs. Reject incremental mode until that state is available. State storage and recovery remain future design work.
+For reproducibility, fix all inputs, source state, generator and Python versions. Compare CSV bytes across separate empty roots. A seed alone cannot fix timestamps or UUIDs. For incremental batches, persist identifier allocation and reuse parent IDs. Reject incremental mode until that state is available. Local state storage is available. Automated recovery remains planned.
 
 ### Anomaly controls
 
@@ -177,11 +177,26 @@ Temporary-directory tests exercise missing files, unsafe paths, unsupported vers
 
 The low-level advance operation cannot verify publication by itself. Tests simulate that precondition to exercise state transitions. Do not use this API as a completed-request ledger. There is no automatic history lookup or source recovery coordinator yet.
 
+### Step 1.4.3.2 — Incremental generation
+
+Call `generate_reserved_dataset(pending, references)` with the snapshot loaded from the same source. The generator trusts the store to verify its digest. The clean dataset retains reference tuples for validation. Conversion omits their rows in incremental mode. Location anomalies are unavailable in this mode.
+
+Initial random streams keep their original seeds. Each incremental stream also uses the first reserved ID of its entity. Replaying a pending request reproduces its rows. Later allocations vary even when the seed stays fixed. Changing batch boundaries can therefore change the measurements.
+
+| Delivery | Trial IDs | Plot IDs | Observation IDs | CSV parts at 1,000 rows | Rows |
+| --- | --- | --- | --- | ---: | ---: |
+| Initial | 1–10 | 1–1500 | 1–6000 | 14 | 7,623 |
+| First increment | 11–12 | 1501–1800 | 6001–7200 | 4 | 1,502 |
+| Second increment | 13–14 | 1801–2100 | 7201–8400 | 4 | 1,502 |
+
+The local test verified all three manifests after moving state and staging offline. The 10,627 rows include 113 reference records delivered once. A separate 1% duplicate test exported 1,212 observations while reserving 1,200 clean IDs. The next observation remains `OBS007201`.
+
+Broken references now use `PLT900000`. Generator compatibility marker 2 rejects pending requests saved by marker 1 because replay could change their output. Resolve any pending work with its original generator before upgrading. The state and CSV formats stay at 1.0.0.
+
 ### Remaining work
 
-1. **1.4.3.2** Integrate reference reuse, sequence offsets, reserved anomaly IDs and three-entity incremental deliveries.
-2. **1.4.3.3** Coordinate verified publication, completed request history and recovery.
-3. **1.4.4** Add command-line execution and logging.
-4. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
+1. **1.4.3.3** Coordinate verified publication, completed request history and recovery.
+2. **1.4.4** Add command-line execution and logging.
+3. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
 
 Each step requires approval. Workspace execution and cloud publication semantics remain untested.

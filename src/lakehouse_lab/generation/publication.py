@@ -120,7 +120,7 @@ def prepare_batch(staged: SerializationResult) -> PreparedBatch:
         batch_id,
         source,
         stamp,
-        "initial",
+        staged.mode,
         tuple(sorted(entries, key=lambda e: e.path)),
     )
     _verify_staging(directory, manifest)

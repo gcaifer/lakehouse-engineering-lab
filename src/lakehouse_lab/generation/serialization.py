@@ -1,4 +1,4 @@
-"""Deterministic local CSV staging for initial batches under contract v1.0.0."""
+"""Deterministic local CSV staging for batches under contract v1.0.0."""
 
 import csv
 from dataclasses import dataclass
@@ -7,7 +7,7 @@ from io import StringIO
 from pathlib import Path
 from uuid import UUID
 
-from lakehouse_lab.delivery.schema import COLUMNS, METADATA
+from lakehouse_lab.delivery.schema import COLUMNS, METADATA, Mode, entities_for_mode
 
 from .source_records import Rows, SourceDataset
 
@@ -31,6 +31,7 @@ class StagedFile:
 class SerializationResult:
     batch_directory: Path
     files: tuple[StagedFile, ...]
+    mode: Mode = "initial"
 
     @property
     def record_count(self) -> int:
@@ -42,10 +43,17 @@ def _validate(source: SourceDataset, limit: int) -> tuple[str, str]:
     if type(limit) is not int or limit < 1:
         raise ValueError("rows_per_file must be a positive integer")
     metadata = None
+    required = entities_for_mode(source.mode)
     for entity, columns in COLUMNS.items():
         rows = getattr(source, entity)
+        if entity not in required:
+            if rows:
+                raise ValueError(f"Unexpected {entity} in {source.mode} batch")
+            continue
         if not rows:
-            raise ValueError(f"Initial batch requires nonempty {entity}")
+            raise ValueError(
+                f"{source.mode.capitalize()} batch requires nonempty {entity}"
+            )
         if len(rows) > 9999 * limit:
             raise ValueError(f"{entity} requires more than 9999 files")
         expected = set(columns + METADATA)
@@ -105,7 +113,7 @@ def _write_part(part: StagedFile, rows: Rows, columns: tuple[str, ...]) -> None:
 def serialize_dataset(
     source: SourceDataset, output_directory: str | Path, rows_per_file: int = 10_000
 ) -> SerializationResult:
-    """Stage one complete initial dataset in a fresh batch directory.
+    """Stage one complete dataset in a fresh batch directory.
 
     The caller supplies the staging root. Existing batch directories are
     refused, including incomplete attempts left by filesystem errors.
@@ -114,7 +122,8 @@ def serialize_dataset(
     directory = Path(output_directory) / batch_id
     directory.mkdir(parents=True, exist_ok=False)
     files = []
-    for entity, columns in COLUMNS.items():
+    for entity in entities_for_mode(source.mode):
+        columns = COLUMNS[entity]
         rows = getattr(source, entity)
         order = _sorted_indices(rows, columns[0])
         folder = directory / entity
@@ -126,4 +135,4 @@ def serialize_dataset(
             )
             _write_part(part, rows, columns + METADATA)
             files.append(part)
-    return SerializationResult(directory, tuple(files))
+    return SerializationResult(directory, tuple(files), source.mode)

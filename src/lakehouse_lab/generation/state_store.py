@@ -24,6 +24,7 @@ from .state import (
     SourceState,
     StateError,
     canonical_json,
+    validate_references,
     validate_source,
 )
 
@@ -194,25 +195,9 @@ class StateStore:
 
     def reserve(self, request_id: UUID, config: ReservationConfig) -> PendingRequest:
         state, refs = self.load()
-        generation = config.generation
-        if config.mode == "incremental" and (
-            generation.crops != len(refs.crops)
-            or generation.locations != len(refs.locations)
-            or generation.seasons != len(refs.seasons)
-            or generation.first_season_year != refs.seasons[0].start_date.year
-            or generation.genotypes_per_crop * len(refs.crops) != len(refs.genotypes)
-        ):
-            raise StateError(
-                "Incremental inputs cannot redefine the reference snapshot"
-            )
+        validate_references(config, refs)
         updated = state.reserve(request_id, config)
         if updated != state:
-            if config.mode == "initial" and refs != ReferenceData.from_config(
-                config.generation
-            ):
-                raise StateError(
-                    "Initial configuration differs from reference snapshot"
-                )
             _write(self.state_path, _encode(updated))
         assert updated.pending_request is not None
         return updated.pending_request

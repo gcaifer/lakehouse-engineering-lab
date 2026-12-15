@@ -70,7 +70,7 @@ erDiagram
 
 ## Allocation for a continuing source
 
-The state allocator assigns legitimate plots from `PLT000001` through `PLT899999`. It reserves `PLT900000` through `PLT999999` for deliberate broken references. An exclusive next cursor of 900000 means exhaustion. The allocator rejects a request crossing that boundary before recording it. The existing stateless anomaly injector will adopt the reserved range in Step 1.4.3.2.
+The state allocator assigns legitimate plots from `PLT000001` through `PLT899999`. It reserves `PLT900000` through `PLT999999` for deliberate broken references. An exclusive next cursor of 900000 means exhaustion. The allocator rejects a request crossing that boundary before recording it. The injector uses `PLT900000` for broken references so future batches cannot accidentally repair them. Trial, plot and observation IDs continue across deliveries. Plot numbers and replication numbers restart within each trial.
 
 ## Data dictionary
 

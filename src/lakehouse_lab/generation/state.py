@@ -6,18 +6,19 @@ from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from hashlib import sha256
-from typing import Literal
 from uuid import UUID, uuid4
+
+from lakehouse_lab.delivery.schema import Mode
 
 from .anomaly_config import OBSERVATION_SCENARIOS, AnomalyConfig
 from .config import GenerationConfig
+from .reference_data import ReferenceData
 
 STATE_VERSION = "1.0.0"
 # Bump when the same inputs no longer reproduce a pending batch.
-GENERATOR_VERSION = "1"
+GENERATOR_VERSION = "2"
 RESERVED_PLOT_START = 900_000
 RESERVED_PLOT_END = 999_999
-type Mode = Literal["initial", "incremental"]
 
 
 class StateError(ValueError):
@@ -235,3 +236,19 @@ class SourceState:
             last_completed_batch_id=pending.batch_id,
             pending_request=None,
         )
+
+
+def validate_references(config: ReservationConfig, refs: ReferenceData) -> None:
+    generation = config.generation
+    if config.mode == "incremental" and (
+        generation.crops != len(refs.crops)
+        or generation.locations != len(refs.locations)
+        or generation.seasons != len(refs.seasons)
+        or generation.first_season_year != refs.seasons[0].start_date.year
+        or generation.genotypes_per_crop * len(refs.crops) != len(refs.genotypes)
+    ):
+        raise StateError("Incremental inputs cannot redefine the reference snapshot")
+    if config.mode == "initial" and refs != ReferenceData.from_config(
+        config.generation
+    ):
+        raise StateError("Initial configuration differs from reference snapshot")

@@ -3,6 +3,8 @@
 from dataclasses import dataclass, fields
 from datetime import UTC
 
+from lakehouse_lab.delivery.schema import COLUMNS, Mode, entities_for_mode
+
 from .models import GeneratedDataset
 
 type SourceRecord = dict[str, str | None]
@@ -19,9 +21,12 @@ class SourceDataset:
     plots: Rows
     traits: Rows
     observations: Rows
+    mode: Mode = "initial"
 
 
-def to_source_records(dataset: GeneratedDataset) -> SourceDataset:
+def to_source_records(
+    dataset: GeneratedDataset, *, mode: Mode | None = None
+) -> SourceDataset:
     """Copy clean records and append the three shared delivery columns."""
     metadata = {
         "source_system": dataset.source_system,
@@ -39,9 +44,15 @@ def to_source_records(dataset: GeneratedDataset) -> SourceDataset:
         row.update(metadata)
         return row
 
+    if mode is not None and mode != dataset.mode:
+        raise ValueError("Source mode differs from generated dataset")
+    entities = entities_for_mode(dataset.mode)
     return SourceDataset(
+        mode=dataset.mode,
         **{
-            entity.name: tuple(convert(row) for row in getattr(dataset, entity.name))
-            for entity in fields(SourceDataset)
-        }
+            name: tuple(convert(row) for row in getattr(dataset, name))
+            if name in entities
+            else ()
+            for name in COLUMNS
+        },
     )

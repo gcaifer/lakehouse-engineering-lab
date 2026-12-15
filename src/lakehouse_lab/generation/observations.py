@@ -20,10 +20,14 @@ def _measurement(bounds: tuple[int, int], rng: Random) -> Decimal:
 
 
 def generate_observations(
-    trials: tuple[Trial, ...], plots: tuple[Plot, ...], rng: Random
+    trials: tuple[Trial, ...],
+    plots: tuple[Plot, ...],
+    rng: Random,
+    *,
+    start_id: int = 1,
 ) -> Iterator[Observation]:
     by_id = {trial.trial_id: trial for trial in trials}
-    sequence = 0
+    sequence = start_id - 1
     for plot in plots:
         trial = by_id[plot.trial_id]
         grain, moisture, height, flowering = _BOUNDS[trial.crop_id]

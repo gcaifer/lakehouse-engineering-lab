@@ -100,3 +100,20 @@ def test_malformed_json(tmp_path, raw):
     path.write_bytes(raw)
     with pytest.raises(ManifestValidationError):
         read_manifest(path)
+
+
+def test_incremental_inventory(manifest):
+    files = tuple(
+        f for f in manifest.files if f.entity in {"trials", "plots", "observations"}
+    )
+    incremental = replace(manifest, mode="incremental", files=files)
+    with pytest.raises(ManifestValidationError):
+        replace(incremental, files=(replace(files[0], record_count=0), *files[1:]))
+    for invalid in (
+        {"mode": "initial"},
+        {"mode": "unknown"},
+        {"files": files[:-1]},
+        {"files": files + manifest.files[:1]},
+    ):
+        with pytest.raises(ManifestValidationError):
+            replace(incremental, **invalid)

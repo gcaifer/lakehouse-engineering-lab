@@ -15,8 +15,10 @@ def generate_trials(
     seasons: tuple[Season, ...],
     locations: tuple[Location, ...],
     rng: Random,
+    *,
+    start_id: int = 1,
 ) -> Iterator[Trial]:
-    for i in range(1, count + 1):
+    for i in range(start_id, start_id + count):
         season = rng.choice(seasons)
         planting = season.start_date + timedelta(days=rng.randint(0, 90))
         # Even the shortest trial accommodates 90 days to flowering.
@@ -36,12 +38,14 @@ def generate_plots(
     trials: tuple[Trial, ...],
     genotypes: tuple[Genotype, ...],
     rng: Random,
+    *,
+    start_id: int = 1,
 ) -> Iterator[Plot]:
     by_crop: dict[str, list[str]] = defaultdict(list)
     for genotype in genotypes:
         by_crop[genotype.crop_id].append(genotype.genotype_id)
 
-    sequence = 0
+    sequence = start_id - 1
     for trial in trials:
         entries = rng.sample(by_crop[trial.crop_id], config.genotypes_per_trial)
         number = 0
