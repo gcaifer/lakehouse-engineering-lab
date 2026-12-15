@@ -1,6 +1,6 @@
 # Planned data flow
 
-The Python foundation is implemented. The [agricultural model](agricultural-data-model.md), [CSV contract](../contracts/csv-source-contract.md) and [generation plan](../milestones/01-synthetic-data-generation.md) describe how the two future jobs will exchange data.
+The Python package generates clean records in memory. The diagram shows the planned publication and ingestion stages. The [agricultural model](agricultural-data-model.md), [CSV contract](../contracts/csv-source-contract.md) and [generation plan](../milestones/01-synthetic-data-generation.md) describe how the two future jobs will exchange data.
 
 ```mermaid
 flowchart LR

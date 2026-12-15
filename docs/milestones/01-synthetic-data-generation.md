@@ -12,7 +12,7 @@ A primary key detects a repeated source ID. A second ID with the same plot, trai
 
 ### Initial generation specification
 
-These are planned inputs, independent of any future CLI syntax. Reject invalid configurations before writing files.
+The table covers the full milestone. GenerationConfig currently accepts the initial generation fields through replications. The four traits are fixed. File splitting and anomaly controls are deferred.
 
 | Parameter | Default | Constraint |
 | --- | --- | --- |
@@ -22,6 +22,7 @@ These are planned inputs, independent of any future CLI syntax. Reject invalid c
 | batch_id | New UUID | Supply a fixed UUID for isolated replay tests |
 | generated_at | Current UTC second | Supply an explicit UTC instant for exact replay |
 | crops | 2 | Select one or both defined crops |
+| first_season_year | 2024 | Positive integer. The final season must end by 9999 |
 | seasons | 2 | Positive integer, distinct non-overlapping calendars |
 | locations | 5 | Positive integer, fictional names only |
 | genotypes_per_crop | 50 | Positive integer |
@@ -54,15 +55,39 @@ Rates default to zero. Accept fractions in [0, 1] with a combined rate ≤ 1 per
 
 Only duplicate injection increases the row count. For example, a 1% duplicate rate on 6,000 observations adds 60 rows. Keep expected classifications in a separate test-only artifact inaccessible to ingestion.
 
+#
+## 1.2 Deterministic generation · 2026-12-15
+
+Call `generate_dataset(GenerationConfig(...))` from `lakehouse_lab.generation`. See the [runnable example](../../README.md). Validation rejects unsupported modes and invalid settings before generation. Each call returns a frozen dataset containing tuples of frozen records. Metadata lives on the dataset and will be appended to individual rows during serialization.
+
+### Replay and relationships
+
+- Pass a Python UUID for batch_id and a timezone-aware datetime with zero UTC offset and no fractional seconds for generated_at. Omitting them requests a fresh UUID and the current UTC second on each call.
+- Four independent Python Random instances use stable string seeds combining the integer seed and stage name. Changing the number of location draws cannot shift the plot allocation stream. Changes to parent records can still affect downstream results. Pin the runtime and implementation for exact replay.
+- One crop selects soybean. Two include maize. Seasons span September through August. Each trial independently samples its crop, season and location, so coverage of every combination is not guaranteed. Planting occurs 0–90 days into the season and harvest follows 110–160 days later.
+- Select distinct entries from the trial crop once and shuffle the same set within each replication. Number plots from one per trial and allocate unique plot IDs across the batch. IDs restart for each independent initial dataset. Incremental generation needs persistent allocation.
+
+### Synthetic measurement assumptions
+
+| Trait | Soybean | Maize |
+| --- | --- | --- |
+| Grain yield (kg/ha) | 2000–5500 | 4000–14000 |
+| Grain moisture (%) | 10–20 | 12–30 |
+| Plant height (cm) | 60–140 | 150–350 |
+| Days to flowering | 30–75 | 45–90 |
+
+Continuous draws use symmetric triangular distributions with a midpoint mode, then round to two decimal places before Decimal construction. Flowering uses uniform whole days. Yield and moisture share the harvest date. Height uses a day strictly inside the trial. Flowering occurs the sampled number of days after planting.
+
+These bounds are simulation choices. They do not establish agricultural validity thresholds or model genotype effects. Memory grows with the number of records. Use modest volumes until a streaming publication strategy is evaluated.
+
+### Local verification
+
+The 31-test suite passed, including the package test, validation failures, reference integrity, replication coverage, measurement timing and bounds, fixed replay and default record counts. Separate checks matched the eight model layouts to the CSV headers and reproduced a fixed batch from the wheel in two Python processes with different hash seeds. No files containing generated records were written.
+
 ### Remaining work
 
-1. **1.2** Implement deterministic clean generation and test keys, dates, distributions and counts.
-2. **1.3** Add anomaly controls and verify ground truth in isolation.
-3. **1.4** Test CSV round trips, incremental identity, publication failures and immutable retries.
-4. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
+1. **1.3** Add anomaly controls and verify ground truth in isolation.
+2. **1.4** Test CSV round trips, incremental identity, publication failures and immutable retries.
+3. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
 
 Each step requires approval. Workspace execution and cloud publication semantics remain untested.
-
-### 1.1 verification
-
-Local consistency checks matched the eight dictionary sections to the diagram fields and CSV headers, resolved all eight foreign keys, parsed the three observation examples and checked the default total and relative links. Locked sync, Ruff lint and formatting, and the existing package metadata test passed. These checks cover the specification and foundation. Generator behavior still needs tests in later steps.
