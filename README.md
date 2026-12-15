@@ -2,7 +2,7 @@
 
 How can we trace a trial summary back to individual plot measurements, even when a source sends duplicates or corrections? This personal learning project will explore that question with synthetic agricultural field trials, Apache Spark, Delta Lake and Databricks Free Edition.
 
-**Milestone 0** provides an installable Python package, a packaging test and a CI workflow. CSV publication, ingestion and deployment are planned. No workspace credentials or Java installation are needed for the current checks.
+**Milestone 0** provides an installable Python package, a packaging test and a CI workflow. Local CSV publication is available. Ingestion and deployment are planned. No workspace credentials or Java installation are needed for the current checks.
 
 **Sub-milestone 1.1** specifies the [agricultural model](docs/architecture/agricultural-data-model.md), [CSV contract](docs/contracts/csv-source-contract.md) and [generator configuration](docs/milestones/01-synthetic-data-generation.md).
 
@@ -53,7 +53,7 @@ print(len(clean.observations), len(result.dataset.observations), len(result.mani
 PYTHON
 ```
 
-Expected output is `6000 6060 180`. The 120 missing values replace fields. The 60 duplicates add rows. Only `result.dataset` belongs in future publication. Keep `result.manifest` private to evaluation tests. See [ADR 0002](docs/decisions/0002-source-records.md) for the conversion boundary.
+Expected output is `6000 6060 180`. The 120 missing values replace fields. The 60 duplicates add rows. Pass only `result.dataset` to serialization. Keep `result.manifest` private to evaluation tests. See [ADR 0002](docs/decisions/0002-source-records.md) for the conversion boundary.
 
 ## Stage an initial CSV batch locally
 
@@ -72,7 +72,37 @@ print(len(result.files), result.record_count)
 PYTHON
 ```
 
-Expect 14 files and 7,623 data records. Each run with a new UUID creates a separate directory. For anomaly tests, pass the injection result's `dataset` alone. Reusing an existing batch directory raises `FileExistsError`. Staged files are working copies. Publication and completion manifests are planned for 1.4.2.
+Expect 14 files and 7,623 data records. Each run with a new UUID creates a separate directory. For anomaly tests, pass the injection result's `dataset` alone. Reusing an existing batch directory raises `FileExistsError`. Staged files are working copies. Consumers should discover only verified completion manifests.
+
+## Publish and verify a local initial batch
+
+This example uses temporary storage and removes it on exit. Stage 1.4.2 assumes a single publisher on a local filesystem with hard links.
+
+```bash
+uv run --locked python - <<'PYTHON'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from lakehouse_lab.delivery import verify_batch
+from lakehouse_lab.generation import (
+    GenerationConfig, generate_dataset, prepare_batch, publish_batch,
+    serialize_dataset, to_source_records,
+)
+
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    source = to_source_records(generate_dataset(GenerationConfig()))
+    staged = serialize_dataset(source, root / "staging", rows_per_file=1000)
+    prepared = prepare_batch(staged)
+    result = publish_batch(prepared.batch_directory, root)
+    verified = verify_batch(result.manifest_path, root)
+    print(result.status, result.files_published, verified.record_count)
+    retry = publish_batch(prepared.batch_directory, root)
+    print(retry.status, retry.files_reused)
+PYTHON
+```
+
+Expect `published 14 7623` followed by `already_published 14`. To resume after interruption with retained staging, call `publish_batch` on the prepared batch directory again. Do not rerun serialization into the same directory. Independent verification needs only the completion path and output root. See [ADR 0003](docs/decisions/0003-immutable-batch-publication.md) for limitations.
 
 ## Repository guide
 
