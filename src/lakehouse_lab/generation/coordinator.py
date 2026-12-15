@@ -1,21 +1,24 @@
-"""Single-writer execution and recovery for local synthetic deliveries."""
+"""Single-writer generation with injected storage and local temporary staging."""
 
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
 
-from lakehouse_lab.delivery import FileIntegrityError, verify_batch
+from lakehouse_lab.delivery import FileIntegrityError
 from lakehouse_lab.delivery.schema import Mode
-from lakehouse_lab.delivery.validation import calculate_sha256, checked_path
+from lakehouse_lab.delivery.validation import checked_path
 
 from .anomalies import inject_anomalies
-from .history import CompletedRequest, RequestConflictError
+from .history import CompletedRequest, RequestConflictError, StateError
 from .incremental import generate_reserved_dataset
-from .publication import prepare_batch, publish_batch
+from .local_storage import LocalBatchPublisher
+from .publication import prepare_batch
 from .serialization import serialize_dataset
 from .state import ReservationConfig
 from .state_store import StateStore
+from .storage import BatchPublisher, SourceStateRepository
 
 type ExecutionStatus = Literal["published", "resumed", "already_completed"]
 
@@ -55,10 +58,28 @@ def execute_generation(
     staging_root: str | Path,
     output_root: str | Path,
 ) -> GenerationResult:
-    """Run or retry a request against an initialized source and stable output root."""
-    store = StateStore(state_root, config.generation.source_system)
-    state, references = store.load()
-    root = Path(output_root)
+    """Run or retry a request with local state and a stable delivery root."""
+    return coordinate_generation(
+        request_id,
+        config,
+        repository=StateStore(state_root, config.generation.source_system),
+        publisher=LocalBatchPublisher(output_root),
+        staging_root=staging_root,
+    )
+
+
+def coordinate_generation(
+    request_id: UUID,
+    config: ReservationConfig,
+    *,
+    repository: SourceStateRepository,
+    publisher: BatchPublisher,
+    staging_root: str | Path,
+) -> GenerationResult:
+    """Run or recover one request using the same source and publisher across retries."""
+    state, references = repository.load()
+    if state.source_system != config.generation.source_system:
+        raise StateError("Repository belongs to another source")
     for entry in state.completed_requests:
         if entry.request_id != request_id:
             continue
@@ -66,12 +87,12 @@ def execute_generation(
             raise RequestConflictError(
                 "Completed request has a different configuration"
             )
-        path = checked_path(root, f"control/{entry.batch_id}.json")
-        if not path.is_file() or calculate_sha256(path) != entry.manifest_sha256:
-            raise FileIntegrityError("Missing or modified completed manifest")
-        verified = verify_batch(path, root)
+        verified, path = publisher.verify(
+            entry.batch_id, expected_manifest_sha256=entry.manifest_sha256
+        )
         if (
-            verified.source_system != state.source_system
+            verified.batch_id != str(entry.batch_id)
+            or verified.source_system != state.source_system
             or verified.mode != entry.mode
             or verified.record_count != entry.record_count
             or len(verified.files) != entry.file_count
@@ -81,18 +102,20 @@ def execute_generation(
             raise FileIntegrityError("Published inventory differs from history")
         return _result(entry, "already_completed", path)
 
-    pending = store.reserve(request_id, config)
+    pending = repository.reserve(request_id, config)
     data = generate_reserved_dataset(pending, references)
     source = inject_anomalies(data, pending.config.anomalies).dataset
     attempt = checked_path(Path(staging_root), f"{request_id}/{uuid4()}")
     staged = serialize_dataset(source, attempt, pending.config.rows_per_file)
     prepared = prepare_batch(staged)
-    published = publish_batch(prepared.batch_directory, root)
-    path = published.manifest_path
-    verified = verify_batch(path, root)
-    if verified != prepared.manifest or path.read_bytes() != verified.to_bytes():
+    published = publisher.publish(prepared)
+    verified, path = publisher.verify(
+        pending.batch_id,
+        expected_manifest_sha256=sha256(prepared.manifest.to_bytes()).hexdigest(),
+    )
+    if verified != prepared.manifest:
         raise FileIntegrityError("Published manifest differs from prepared delivery")
-    committed = store.advance(pending, verified)
+    committed = repository.advance(pending, verified)
     status = (
         "resumed"
         if state.pending_request or published.status != "published"

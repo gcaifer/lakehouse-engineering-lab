@@ -12,6 +12,7 @@ from lakehouse_lab.generation import (
     GenerationConfig,
     coordinator,
     execute_generation,
+    local_storage,
     publication,
     serialization,
     state_store,
@@ -86,7 +87,7 @@ def test_recover_at_each_boundary(source, monkeypatch, boundary):
         elif boundary == "staging":
             interrupt_after(serialization, "_write_part", 2)
         elif boundary == "preparation":
-            patch.setattr(coordinator, "publish_batch", stop)
+            patch.setattr(local_storage.LocalBatchPublisher, "publish", stop)
         elif boundary in ("partial", "all_parts", "control"):
             # One staging manifest, eight installed CSVs, then the control file.
             interrupt_after(
@@ -95,7 +96,7 @@ def test_recover_at_each_boundary(source, monkeypatch, boundary):
                 {"partial": 4, "all_parts": 9, "control": 10}[boundary],
             )
         elif boundary == "verification":
-            patch.setattr(coordinator, "verify_batch", stop)
+            patch.setattr(local_storage.LocalBatchPublisher, "verify", stop)
         else:
             original = state_store.os.replace
 
@@ -156,7 +157,7 @@ def test_pending_delivery_corruption_blocks_completion(source, monkeypatch):
         return verify_batch(path, root)
 
     with monkeypatch.context() as patch:
-        patch.setattr(coordinator, "verify_batch", corrupt)
+        patch.setattr(local_storage, "verify_batch", corrupt)
         with pytest.raises(FileIntegrityError):
             execute_generation(key, settings, **roots)
     pending = store.load()[0]
@@ -165,7 +166,7 @@ def test_pending_delivery_corruption_blocks_completion(source, monkeypatch):
     assert store.load()[0] == pending and pending.revision == 0
 
 
-@pytest.mark.parametrize("exit_at", ["publish_batch", "verify_batch"])
+@pytest.mark.parametrize("exit_at", ["publish", "verify"])
 def test_incremental_retry_after_process_exit(source, exit_at):
     store, settings, roots = source
     execute_generation(UUID(int=1), settings, **roots)
@@ -173,12 +174,13 @@ def test_incremental_retry_after_process_exit(source, exit_at):
 import os, sys
 from uuid import UUID
 from lakehouse_lab.generation import (
-    AnomalyConfig, GenerationConfig, coordinator, execute_generation,
+    AnomalyConfig, GenerationConfig, execute_generation,
 )
+from lakehouse_lab.generation.local_storage import LocalBatchPublisher
 from lakehouse_lab.generation.state import ReservationConfig
 
 if sys.argv[1] != "resume":
-    setattr(coordinator,sys.argv[1],lambda *args: os._exit(77))
+    setattr(LocalBatchPublisher, sys.argv[1], lambda *args, **kwargs: os._exit(77))
 result = execute_generation(
     UUID(int=2),
     ReservationConfig(
@@ -205,6 +207,8 @@ print(result.status, result.record_count, result.revision, result.batch_id)
     state, _ = store.load()
     assert state.revision == 1
     pending = state.pending_request
+    control = roots["output_root"] / "control" / f"{pending.batch_id}.json"
+    assert control.exists() == (exit_at == "verify")
     result = run("resume", "101")
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == f"resumed 12 2 {pending.batch_id}"

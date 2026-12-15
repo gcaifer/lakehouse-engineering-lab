@@ -99,11 +99,11 @@ def test_resume_reuses_matching_partial_file(tmp_path, publisher, prepared):
     assert path.stat().st_ino == inode
 
 
-def test_equivalent_json_with_changed_bytes_is_a_conflict(publisher, prepared):
+def test_equivalent_json_with_changed_bytes_fails_integrity(publisher, prepared):
     result = publisher.publish(prepared)
     original = prepared.manifest.to_bytes()
     result.manifest_path.write_bytes(original + b" ")
-    with pytest.raises(PublicationConflictError):
+    with pytest.raises(FileIntegrityError):
         publisher.publish(prepared)
     with pytest.raises(FileIntegrityError):
         publisher.verify(

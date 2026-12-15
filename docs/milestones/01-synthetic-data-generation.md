@@ -229,13 +229,19 @@ The [storage protocols](../../src/lakehouse_lab/generation/storage.py) separate 
 
 `StateStore` already implements the repository protocol. [LocalBatchPublisher](../../src/lakehouse_lab/generation/local_storage.py) binds the existing publication and verification functions to one delivery root. It checks the staged inventory against the prepared manifest before publication and requires identical manifest bytes on retry. Even a whitespace change in otherwise valid JSON breaks the recorded digest.
 
-The [local contract tests](../../tests/unit/generation/test_local_storage.py) cover reservation, publication, verification after staging goes offline, stale completion, partial deliveries and damaged evidence. The coordinator still calls the original functions directly.
+The [local contract tests](../../tests/unit/generation/test_local_storage.py) cover reservation, publication, verification after staging goes offline, stale completion, partial deliveries and damaged evidence.
+
+### Step 1.5.2.1c — Coordinator dependency injection
+
+The public `execute_generation` function keeps its path arguments and supplies local storage to [coordinate_generation](../../src/lakehouse_lab/generation/coordinator.py). The coordinator checks the source before reservation and stages files locally. The publisher verifies the stored manifest bytes against the prepared digest for pending work or the recorded digest for a completed request. The coordinator advances the repository only after the verified inventory matches the prepared batch.
+
+[Recovery tests](../../tests/integration/test_generation_recovery.py) interrupt the publisher before publication and before verification. A [CLI retry test](../../tests/integration/test_cli_recovery.py) confirms that changed manifest bytes leave the request pending and return exit code 5 even when the parsed JSON is unchanged.
 
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.1c–d | Inject local storage into the coordinator and test recovery | Existing CLI, Python API and local recovery tests remain green |
+| 1.5.2.1d | Validate injected storage failures and local recovery | Existing CLI, Python API and local recovery tests remain green |
 | 1.5.2.2 | Evaluate managed publication | Overwrite protection, interrupted uploads, marker visibility and safe retries |
 | 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |

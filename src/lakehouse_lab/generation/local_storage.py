@@ -6,7 +6,6 @@ from uuid import UUID
 from lakehouse_lab.delivery import (
     BatchManifest,
     FileIntegrityError,
-    PublicationConflictError,
     verify_batch,
 )
 from lakehouse_lab.delivery.validation import calculate_sha256, checked_path
@@ -38,7 +37,7 @@ class LocalBatchPublisher:
         if result.status == "already_published" and (
             result.manifest_path.read_bytes() != expected
         ):
-            raise PublicationConflictError("Completed manifest bytes differ")
+            raise FileIntegrityError("Completed manifest bytes differ")
         return result
 
     def verify(

@@ -206,7 +206,7 @@ Use one local writer and stable roots. Private state format 2.0.0 rejects older 
 ## Repository guide
 
 - `src/lakehouse_lab/` contains the package and its `generation/` modules. `tests/unit/` covers packaging and generation.
-- The [storage protocols](src/lakehouse_lab/generation/storage.py) cover identifier reservations and immutable deliveries. [StateStore](src/lakehouse_lab/generation/state_store.py) and [LocalBatchPublisher](src/lakehouse_lab/generation/local_storage.py) implement them locally. The coordinator still calls the publication functions directly.
+- The [local entry point](src/lakehouse_lab/generation/coordinator.py) supplies [StateStore](src/lakehouse_lab/generation/state_store.py) and [LocalBatchPublisher](src/lakehouse_lab/generation/local_storage.py) to the coordinator through two [storage protocols](src/lakehouse_lab/generation/storage.py).
 - `pyproject.toml` defines dependencies and quality rules. Keep `uv.lock` under version control.
 - [CI](.github/workflows/ci.yml) checks pull requests into main and pushes to main. It has no deployment step.
 - [Architecture](docs/architecture/overview.md) explains the planned data flow and [ADR 0001](docs/decisions/0001-modular-python-architecture.md) records the package boundary.
