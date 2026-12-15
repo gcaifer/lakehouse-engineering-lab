@@ -21,6 +21,18 @@ uv run --locked pytest
 
 The first setup needs internet access. The interpreter comes from `.python-version` and the isolated environment lives in `.venv/`. The version check should print `0.1.0`. Use `uv build --wheel` to package the library locally.
 
+## Run the local generator
+
+After `uv sync --locked`, inspect the installed commands.
+
+```bash
+uv run --locked lakehouse-lab --version
+uv run --locked lakehouse-lab --help
+uv run --locked lakehouse-lab generate --help
+```
+
+Follow the [local generation runbook](docs/runbooks/local-generation.md) to initialize a source, persist request UUIDs, publish and retry deliveries, inspect status and verify CSV files. Use `--output-format json` for one successful result on stdout and `--log-format json` for structured events on stderr. The CLI uses the same single-writer coordinator as the Python examples below.
+
 ## Generate clean records in memory
 
 Sub-milestone 1.2 implements the Python API. After syncing dependencies, run this example from the repository root.

@@ -203,9 +203,16 @@ Recovery tests interrupted generation at ten points from reservation through sta
 
 A caller must keep the original request UUID. A new UUID may generate a new delivery. Completed retries depend on the original manifest and parts remaining available. The coordinator stops on missing or corrupted completed data. Only application interruption on a single-writer local filesystem has been tested.
 
+### Step 1.4.4 — CLI and structured logging
+
+The installed `lakehouse-lab` command supports `source init`, `source status`, `generate` and `verify`. [ADR 0006](../decisions/0006-cli-and-structured-logging.md) describes the interface and the [runbook](../runbooks/local-generation.md) covers operation and recovery.
+
+An isolated Python 3.12 environment installed the wheel without development packages and ran outside the checkout. The initial batch contained 7,623 rows. Two increments added 1,502 and 1,514 rows. The latter included twelve duplicate observations. Retries reused the initial and anomalous batches. All three deliveries verified independently with 22 CSV files and 10,639 rows in total. Revision 3 retained next IDs `TRL0015`, `PLT002101` and `OBS008401`.
+
+Subprocess tests also blocked the publication destination, confirmed exit 6, inspected the pending request and resumed it with the same batch UUID after restoring the destination. An altered CSV produced exit 5. These experiments used temporary local storage.
+
 ### Remaining work
 
-1. **1.4.4** Add command-line execution and logging.
-2. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
+1. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
 
 Each step requires approval. Workspace execution and cloud publication semantics remain untested.
