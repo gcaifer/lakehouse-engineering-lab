@@ -129,11 +129,36 @@ Stable sorting of row indices preserves duplicates and lets evaluation map each 
 - Temporary-directory tests cover byte-identical replay under separate roots, structural errors, metadata, limits, stable sorting, quoting and overwrite protection.
 - A filesystem failure can leave a partial staging directory. Existing directories are refused even for identical content. Inspect incomplete work and use a fresh staging root for a manual retry. No consumer should monitor staging.
 
+## 1.4.2 Immutable local publication · 2026-12-15
+
+The [runnable example](../../README.md) separates staging, preparation, publication and verification. [ADR 0003](../decisions/0003-immutable-batch-publication.md) explains the local no-overwrite protocol and trade-offs.
+
+### Recovery decisions
+
+| Evidence | Action |
+| --- | --- |
+| No staging manifest | Reject publication. Use the trusted serialization result to prepare or regenerate in a fresh staging area. |
+| Prepared inventory and no installed parts | Verify staging, install and verify all parts, then signal completion (`published`). |
+| Matching partial delivery | Reuse matching files, install missing files and finish the manifest (`resumed`). |
+| Matching complete delivery | Verify the files and return `already_published` without rewriting. |
+| Different intended content or conflicting partial files | Raise PublicationConflictError. Preserve existing evidence. |
+| Missing or damaged listed data | Raise FileIntegrityError. Never silently repair a completed batch. |
+| Invalid or missing inventory document | Raise ManifestValidationError. |
+
+Retries use the same prepared directory. The status and counts describe work in the current invocation. Independent verification still works after staging is removed.
+
+### Lessons and local checks
+
+A correct checksum can describe a structurally invalid CSV. Preparation checks headers, width, LF boundaries, batch metadata and parsed row counts as well as exact bytes. Business-level issues remain in the files for later Silver processing.
+
+Tests interrupted installation after three of eight files, after all eight files before completion, and immediately after the control file appeared. Retries reused three, eight and eight files respectively. A damaged copy failed before installation. Tests also covered 15 anomalous parts, independent verification after removing staging, and refusal to overwrite a competing destination.
+
+All 141 local tests passed. A separate wheel smoke test terminated a publisher process immediately after its third CSV installation. A fresh process reused those three files and installed five more. With staging moved offline, a third process verified all 7,623 records without importing generation. An abrupt exit can leave hidden temporary names. Restrict discovery to control JSON files and their listed CSVs.
+
 ### Remaining work
 
-1. **1.4.2** Implement immutable publication, checksums, completion manifests and retry tests.
-2. **1.4.3** Support incremental identity and persistent source state.
-3. **1.4.4** Add command-line execution and logging.
-4. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
+1. **1.4.3** Support incremental identity and persistent source state.
+2. **1.4.4** Add command-line execution and logging.
+3. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
 
 Each step requires approval. Workspace execution and cloud publication semantics remain untested.

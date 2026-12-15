@@ -97,11 +97,12 @@ Each returned file descriptor has an entity, path, record count and in-memory `s
 
 ## Delivery and completion
 
-The following protocol describes the target publication stage. Local staging currently stops after writing parts.
+Stage 1.4.2 implements local initial batches only. Incremental deliveries remain planned and are rejected by this version of the reader.
 
 Use a configurable root under ignored `data/` locally. The future managed volume will supply its own root. Paths below are relative to that root.
 
 ```text
+staging/<batch_id>/manifest.json
 staging/<batch_id>/<entity>/
 published/<batch_id>/<entity>/<entity>_<timestamp>_<batch_id>_<sequence>.csv
 control/<batch_id>.json
@@ -114,6 +115,14 @@ Use the lower-case entity names above. Derive the compact UTC timestamp from gen
 3. Publish one UTF-8 JSON manifest last. Include the three shared fields, `schema_version` (string `1.0.0`), `mode` (`initial` or `incremental`) and a nonempty `files` array. Each entry contains `entity`, `path` relative to the root, `record_count` (integer ≥ 0 after anomaly injection) and `sha256` (64 lowercase hex digits over the final file bytes).
 4. Discover only completed manifests under control. Require a supported version, distinct paths confined to the matching published batch and entity, matching metadata, contiguous sequences, counts and checksums. Ignore unlisted parts. Withhold the whole batch on incomplete or conflicting evidence. Row-level quality issues are evaluated separately.
 5. Treat published files and manifests as immutable. A replay of an identical manifest has the same delivery identity. A conflicting reuse of a batch ID is an error. Retry an incomplete transfer only after verifying existing parts match exactly. Future ingestion must track processing status independently.
+
+### Local manifest lifecycle
+
+After serialization, `prepare_batch` reads the exact inventory from the serializer result. It validates the CSVs and stores a staging manifest using the intended published paths. Never infer inventory from a partial directory. Preparation establishes the checksum baseline. Protect staging from external edits before and after preparation.
+
+Both JSON files use identical UTF-8 bytes, two-space indentation, sorted object keys, entries sorted by published path and a final LF. The local reader rejects unknown fields, duplicate keys, unknown versions and missing entities. It requires canonical paths and rejects symlinks below the supplied roots.
+
+`publish_batch` reads the staging manifest after a restart. An incomplete delivery can resume only if the staged inventory validates and all existing parts match. An existing completion manifest must verify before the publisher reports success. Readers call `lakehouse_lab.delivery.verify_batch` with the exact control file and root and use only the returned inventory. That check needs no staging directory or source generator.
 
 Keep the test-only corruption manifest outside all three paths. The completion manifest contains no answer key.
 
