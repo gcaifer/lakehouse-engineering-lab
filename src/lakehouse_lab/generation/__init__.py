@@ -1,7 +1,19 @@
 """Public interface for synthetic field trials."""
 
+from .anomalies import InjectionResult, inject_anomalies
+from .anomaly_config import AnomalyConfig
 from .config import GenerationConfig
 from .generator import generate_dataset
 from .models import GeneratedDataset
+from .source_records import SourceDataset, to_source_records
 
-__all__ = ["GeneratedDataset", "GenerationConfig", "generate_dataset"]
+__all__ = [
+    "GeneratedDataset",
+    "GenerationConfig",
+    "generate_dataset",
+    "AnomalyConfig",
+    "InjectionResult",
+    "inject_anomalies",
+    "SourceDataset",
+    "to_source_records",
+]

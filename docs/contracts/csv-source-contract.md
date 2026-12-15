@@ -20,6 +20,10 @@ Append these non-null fields in order to every entity. All records in one batch 
 
 An entity ID survives a subsequent delivery. A new batch ID alone never makes an existing observation a new measurement. Ingestion run IDs, file paths and anomaly labels are outside this source schema.
 
+### In-memory representation
+
+`to_source_records` supplies the following columns in order, including metadata. A missing field value is Python `None` until the future writer encodes it as `\N`. Malformed test values remain literal text. Neither anomaly labels nor row indices belong in CSV. This clarification leaves contract v1.0.0 unchanged.
+
 ## Exact headers
 
 Each block gives the first line of every part for that entity. Reject missing, extra or reordered columns at the file boundary and retain the original file for investigation.

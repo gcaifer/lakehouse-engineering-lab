@@ -12,7 +12,7 @@ A primary key detects a repeated source ID. A second ID with the same plot, trai
 
 ### Initial generation specification
 
-The table covers the full milestone. GenerationConfig currently accepts the initial generation fields through replications. The four traits are fixed. File splitting and anomaly controls are deferred.
+The table covers the full milestone. GenerationConfig currently accepts the initial generation fields through replications. The four traits are fixed. AnomalyConfig owns the quality settings. File splitting is deferred.
 
 | Parameter | Default | Constraint |
 | --- | --- | --- |
@@ -31,13 +31,13 @@ The table covers the full milestone. GenerationConfig currently accepts the init
 | replications | 3 | Positive integer per selected genotype |
 | traits_per_plot | 4 | Fixed at the four v1 traits for the initial delivery |
 | rows_per_file | 10000 | Positive integer, split each entity independently |
-| quality_enabled | false | Boolean, false disables every anomaly rate |
+| AnomalyConfig.enabled | false | Boolean, false disables every anomaly rate |
 
 For each trial choose distinct genotypes of the matching crop. Place each once per replication, with distinct plot numbers. Generate one observation per specified trait per plot. The default clean batch contains 2 crops, 2 seasons, 5 locations, 100 genotypes, 10 trials, 1,500 plots, 4 traits and 6,000 observations. That totals **7,623 data rows**, excluding headers.
 
 For reproducibility, fix all inputs, source state, generator and Python versions. Compare CSV bytes across separate empty roots. A seed alone cannot fix timestamps or UUIDs. For incremental batches, persist identifier allocation and reuse parent IDs. Reject incremental mode until that state is available. State storage and recovery remain future design work.
 
-### Planned anomaly controls
+### Anomaly controls
 
 Rates default to zero. Accept fractions in [0, 1] with a combined rate ≤ 1 per target entity. For each scenario take the floor of the clean target count times the rate. Sample without replacement across scenarios within an entity. Reject infeasible selections. Apply corruption after validating clean records.
 
@@ -55,10 +55,10 @@ Rates default to zero. Accept fractions in [0, 1] with a combined rate ≤ 1 per
 
 Only duplicate injection increases the row count. For example, a 1% duplicate rate on 6,000 observations adds 60 rows. Keep expected classifications in a separate test-only artifact inaccessible to ingestion.
 
-#
+
 ## 1.2 Deterministic generation · 2026-12-15
 
-Call `generate_dataset(GenerationConfig(...))` from `lakehouse_lab.generation`. See the [runnable example](../../README.md). Validation rejects unsupported modes and invalid settings before generation. Each call returns a frozen dataset containing tuples of frozen records. Metadata lives on the dataset and will be appended to individual rows during serialization.
+Call `generate_dataset(GenerationConfig(...))` from `lakehouse_lab.generation`. See the [runnable example](../../README.md). Validation rejects unsupported modes and invalid settings before generation. Each call returns a frozen dataset containing tuples of frozen records. Metadata lives on the clean dataset and is appended to individual rows during source conversion.
 
 ### Replay and relationships
 
@@ -84,10 +84,41 @@ These bounds are simulation choices. They do not establish agricultural validity
 
 The 31-test suite passed, including the package test, validation failures, reference integrity, replication coverage, measurement timing and bounds, fixed replay and default record counts. Separate checks matched the eight model layouts to the CSV headers and reproduced a fixed batch from the wheel in two Python processes with different hash seeds. No files containing generated records were written.
 
+## 1.3 Configurable anomalies · 2026-12-15
+
+The [example](../../README.md) uses the same clean generator. Pass its result and an independent AnomalyConfig to inject_anomalies. Disabled injection still returns textual source rows, with an empty manifest. See [ADR 0002](../decisions/0002-source-records.md) for alternatives.
+
+### Selection and reproducibility
+
+Use integer, float or Decimal rates. The injector interprets the decimal spelling as an exact fraction and floors each count independently. This yields 29 selections for 0.29 of 100. Bernoulli draws would vary the count and complicate tests. A nonzero fraction can yield zero events on a small table.
+
+Fix the ordered clean input, delivery metadata, Python runtime, implementation, settings and anomaly seed for exact replay. The seed defaults to 42. Location and observation selection use independent local streams. The two height rules share a limited pool of TRT003 records. Counts use all observations as the denominator. Reserve distinct height rows first, then shuffle remaining rows for the other scenarios. Reject requests beyond capacity. In the default batch only 1,500 of 6,000 observations are heights.
+
+### Example evaluation batch
+
+| Scenario | Rate | Events | Injected change |
+| --- | ---: | ---: | --- |
+| missing_value | 0.02 | 120 | Null measurement |
+| duplicate_record | 0.01 | 60 | Append an independent exact copy |
+| invalid_identifier | 0.005 | 30 | Replace observation ID with INVALID- plus a sequence |
+| invalid_category | 0.20 | 1 | UNKNOWN_REGION in one of five locations |
+| invalid_data_type | 0.01 | 60 | Literal abc |
+| invalid_date | 0.005 | 30 | Literal 2025-02-30 |
+| invalid_trait_value | 0.01 | 60 | Height of -25.00 cm |
+| outlier | 0.01 | 60 | Height of 500.00 cm |
+| broken_reference | 0.005 | 30 | Formatted plot ID absent from this initial batch |
+
+The full example produced 451 events and 7,683 rows, including 6,060 observations. The synthetic outlier is a warning case. It does not establish a scientific cutoff.
+
+### Evaluation boundary
+
+Each manifest entry stores the batch, entity, original ID, scenario, column, before and after values, expected action and zero-based input and output indices within that entity. For a duplicate the output index points to the appended copy and column and value fields are null. Sorting can change these positions. Expected actions describe the direct defect only. No downstream validation, cascading rejection, quarantine or deduplication runs here.
+
+Local checks covered all nine scenarios, exact counts, disjoint selection, field preservation, replay, global random state, disabled settings, invalid rates, capacity and contract headers. The manifest remains in memory and separate from the source rows.
+
 ### Remaining work
 
-1. **1.3** Add anomaly controls and verify ground truth in isolation.
-2. **1.4** Test CSV round trips, incremental identity, publication failures and immutable retries.
-3. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
+1. **1.4** Test CSV round trips, incremental identity, publication failures and immutable retries.
+2. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
 
 Each step requires approval. Workspace execution and cloud publication semantics remain untested.
