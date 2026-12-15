@@ -13,7 +13,12 @@ from lakehouse_lab.delivery.schema import Mode
 
 from .anomaly_config import HEIGHT_SCENARIOS, OBSERVATION_SCENARIOS, AnomalyConfig
 from .config import GenerationConfig
-from .history import CompletedRequest, StateError
+from .history import (
+    CompletedRequest,
+    ConfigurationError,
+    RequestConflictError,
+    StateError,
+)
 from .reference_data import ReferenceData
 
 STATE_VERSION = "2.0.0"
@@ -27,7 +32,7 @@ def validate_source(name: str) -> None:
     if not isinstance(name, str) or not re.fullmatch(
         r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", name
     ):
-        raise StateError("Expected a safe source_system directory name")
+        raise ConfigurationError("Expected a safe source_system directory name")
 
 
 def canonical_json(value: object) -> bytes:
@@ -60,15 +65,15 @@ class ReservationConfig:
         }
         object.__setattr__(self, "anomalies", replace(self.anomalies, **rates))
         if self.mode not in ("initial", "incremental"):
-            raise StateError("Unknown reservation mode")
+            raise ConfigurationError("Unknown reservation mode")
         if type(self.rows_per_file) is not int or self.rows_per_file < 1:
-            raise StateError("rows_per_file must be a positive integer")
+            raise ConfigurationError("rows_per_file must be a positive integer")
         if (
             self.mode == "incremental"
             and self.anomalies.enabled
             and self.anomalies.invalid_category
         ):
-            raise StateError("Incremental batches contain no locations")
+            raise ConfigurationError("Incremental batches contain no locations")
 
     def expected_counts(self) -> dict[str, int]:
         """Compute exported row counts, including duplicates, before reserving."""
@@ -78,7 +83,7 @@ class ReservationConfig:
         )
         observations = 4 * plots
         if sum(self.anomalies.count(k, observations) for k in HEIGHT_SCENARIOS) > plots:
-            raise StateError("Too many height anomalies for reserved plots")
+            raise ConfigurationError("Too many height anomalies for reserved plots")
         counts = dict(
             trials=generation.trials,
             plots=plots,
@@ -246,12 +251,14 @@ class SourceState:
                 and self.pending_request.config.fingerprint == config.fingerprint
             ):
                 return self
-            raise StateError("Resolve the pending request before changing inputs")
+            raise RequestConflictError(
+                "Resolve the pending request before changing inputs"
+            )
         generation = config.generation
         # Reject impossible deliveries before they can block all later requests.
         allocation = Reservation.allocate(self.next_identifiers, generation)
         if max(config.expected_counts().values()) > 9999 * config.rows_per_file:
-            raise StateError("Delivery exceeds 9999 files per entity")
+            raise ConfigurationError("Delivery exceeds 9999 files per entity")
         pending = PendingRequest(
             request_id,
             generation.batch_id or uuid4(),
@@ -292,8 +299,12 @@ def validate_references(config: ReservationConfig, refs: ReferenceData) -> None:
         or generation.first_season_year != refs.seasons[0].start_date.year
         or generation.genotypes_per_crop * len(refs.crops) != len(refs.genotypes)
     ):
-        raise StateError("Incremental inputs cannot redefine the reference snapshot")
+        raise ConfigurationError(
+            "Incremental inputs cannot redefine the reference snapshot"
+        )
     if config.mode == "initial" and refs != ReferenceData.from_config(
         config.generation
     ):
-        raise StateError("Initial configuration differs from reference snapshot")
+        raise ConfigurationError(
+            "Initial configuration differs from reference snapshot"
+        )
