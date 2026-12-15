@@ -221,11 +221,43 @@ Steps 1.5.1.3b–d verified the uploaded wheel and notebook, ran the serverless 
 
 Step 1.5.1.3e.1 records the [experimental evidence](../experiments/0001-databricks-filesystem-compatibility.md) and [proposed ADR 0007](../decisions/0007-portable-generation-storage.md). Driver-local staging can reuse the existing serializer. The volume needs a different publication mechanism. Delta-backed operational state is a candidate pending validation.
 
+### Step 1.5.2.1a — Storage interfaces
+
+The [storage protocols](../../src/lakehouse_lab/generation/storage.py) separate source state transitions from batch publication. `SourceStateRepository` follows the existing `StateStore` signatures. `BatchPublisher.verify` takes a batch UUID and an expected SHA-256 digest so a completed request can be verified after staging disappears. It returns the manifest and its path for the existing generation result.
+
+### Step 1.5.2.1b — Local storage adapters
+
+`StateStore` already implements the repository protocol. [LocalBatchPublisher](../../src/lakehouse_lab/generation/local_storage.py) binds the existing publication and verification functions to one delivery root. It checks the staged inventory against the prepared manifest before publication and requires identical manifest bytes on retry. Even a whitespace change in otherwise valid JSON breaks the recorded digest.
+
+The [local contract tests](../../tests/unit/generation/test_local_storage.py) cover reservation, publication, verification after staging goes offline, stale completion, partial deliveries and damaged evidence.
+
+### Step 1.5.2.1c — Coordinator dependency injection
+
+The public `execute_generation` function keeps its path arguments and supplies local storage to [coordinate_generation](../../src/lakehouse_lab/generation/coordinator.py). The coordinator checks the source before reservation and stages files locally. The publisher verifies the stored manifest bytes against the prepared digest for pending work or the recorded digest for a completed request. The coordinator advances the repository only after the verified inventory matches the prepared batch.
+
+[Recovery tests](../../tests/integration/test_generation_recovery.py) interrupt the publisher before publication and before verification. A [CLI retry test](../../tests/integration/test_cli_recovery.py) confirms that changed manifest bytes leave the request pending and return exit code 5 even when the parsed JSON is unchanged.
+
+### Step 1.5.2.1d — Local storage failure and recovery validation
+
+The [storage recovery tests](../../tests/integration/test_storage_recovery.py) inject eight timeouts through the storage interfaces during an incremental request. Three simulate a lost response by running the actual write before raising the timeout. Each retry reopens local storage through `execute_generation` with the original request UUID.
+
+| Timeout point | Increment visible on disk after timeout | First retry |
+| --- | --- | --- |
+| Before load or reservation | No reservation or files | `published` |
+| After reservation or before publication | Pending reservation only | `resumed` |
+| After publication, before verification or before state advancement | Pending reservation and complete delivery | `resumed` |
+| After state advancement | Completed history and delivery | `already_completed` |
+
+All eight cases ended at revision 2 with one completion per request, no pending work and next IDs `TRL0003`, `PLT000005` and `OBS000017`. The 11-row increment verified independently. Existing delivery files retained their bytes and inode identities. A further retry returned the same revision without changing state or delivery files.
+
+Two more cases returned an inconsistent source identity from the verifier during pending work and during replay of an earlier completion. The coordinator rejected both results and preserved the pending increment for recovery.
+
+Locked dependency sync, Ruff linting and formatting, and all 318 tests passed. An isolated Python 3.12 installation of the wheel reproduced the [six-call example](../../README.md#run-and-retry-three-local-deliveries) exactly. A separate CLI run published, retried and independently verified an initial delivery of 864 rows and an increment of 751 rows. These results cover one writer on local storage. Managed publication and Delta recovery remain unverified.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.1 | Introduce storage interfaces and refactor the coordinator locally | Existing CLI, Python API and local recovery tests remain green |
 | 1.5.2.2 | Evaluate managed publication | Overwrite protection, interrupted uploads, marker visibility and safe retries |
 | 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |

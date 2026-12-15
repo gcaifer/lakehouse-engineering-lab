@@ -27,7 +27,7 @@ See [the local publication decision](../decisions/0003-immutable-batch-publicati
 
 The development catalog, metadata schema and internal diagnostic volume exist. The [filesystem experiment](../experiments/0001-databricks-filesystem-compatibility.md) supports driver-local staging. The managed volume denied the hard link used to install both new state documents and published files.
 
-[ADR 0007](../decisions/0007-portable-generation-storage.md) proposes two storage interfaces. The diagram shows the intended separation. The local implementations exist today. The interfaces, landing volume publisher and Delta repository remain proposed.
+The [coordinator](../../src/lakehouse_lab/generation/coordinator.py) uses two [storage interfaces](../../src/lakehouse_lab/generation/storage.py). The local entry point supplies a JSON state store and a hard-link publisher. The dashed paths show the proposed Databricks integration. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains open pending managed publication and Delta experiments.
 
 ```mermaid
 flowchart TD

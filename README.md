@@ -201,11 +201,14 @@ The last retry returns the original revision of request 1. Each increment adds t
 
 If execution stops after reservation, repeat the same call. A successful recovery returns `resumed` when it finishes pending work or `already_completed` when the state commit had succeeded. Conflicting inputs and damaged completed deliveries raise errors. Keep the original state and delivery directories for investigation.
 
+The [local recovery tests](tests/integration/test_storage_recovery.py) simulate timeouts before and after writes. Run `uv run --locked pytest tests/integration/test_storage_recovery.py -v` to see how the saved reservation, published files and completion history determine the retry result.
+
 Use one local writer and stable roots. Private state format 2.0.0 rejects older state without modifying it. Keep legacy sources with their original software until migration is available. See [ADR 0005](docs/decisions/0005-generation-coordination-and-recovery.md).
 
 ## Repository guide
 
 - `src/lakehouse_lab/` contains the package and its `generation/` modules. `tests/unit/` covers packaging and generation.
+- The [local entry point](src/lakehouse_lab/generation/coordinator.py) supplies [StateStore](src/lakehouse_lab/generation/state_store.py) and [LocalBatchPublisher](src/lakehouse_lab/generation/local_storage.py) to the coordinator through two [storage protocols](src/lakehouse_lab/generation/storage.py).
 - `pyproject.toml` defines dependencies and quality rules. Keep `uv.lock` under version control.
 - [CI](.github/workflows/ci.yml) checks pull requests into main and pushes to main. It has no deployment step.
 - [Architecture](docs/architecture/overview.md) explains the planned data flow and [ADR 0001](docs/decisions/0001-modular-python-architecture.md) records the package boundary.
