@@ -33,6 +33,10 @@ uv run --locked lakehouse-lab generate --help
 
 Follow the [local generation runbook](docs/runbooks/local-generation.md) to initialize a source, persist request UUIDs, publish and retry deliveries, inspect status and verify CSV files. Use `--output-format json` for one successful result on stdout and `--log-format json` for structured events on stderr. The CLI uses the same single-writer coordinator as the Python examples below.
 
+## Evaluate filesystem compatibility
+
+The [diagnostic runbook](docs/runbooks/filesystem-compatibility.md) reproduces the local baseline in temporary storage. The [experiment record](docs/experiments/0001-databricks-filesystem-compatibility.md) tracks 40 runtime and filesystem probes and five persistence checks. Managed volume results remain pending. The notebook is disabled by default and requires separate upload and execution approval.
+
 ## Generate clean records in memory
 
 Sub-milestone 1.2 implements the Python API. After syncing dependencies, run this example from the repository root.

@@ -23,7 +23,7 @@ A source observation will describe a trait measured on a plot on a date. For exa
 
 See [the local publication decision](../decisions/0003-immutable-batch-publication.md). Begin ingestion with manual batch runs and safe reruns. Keep staging and checkpoints outside the published path. Verify storage completion semantics before enabling discovery. Evaluate arrival triggers only after testing duplicate delivery and retries.
 
-For dev, evaluate a lakehouse_lab_dev catalog with landing, bronze, silver, gold and metadata schemas. If catalog creation is restricted, evaluate prefixed schemas in a writable catalog. Resolve identifiers at runtime. No storage resources exist in this project yet.
+For dev, evaluate a lakehouse_lab_dev catalog with landing, bronze, silver, gold and metadata schemas. If catalog creation is restricted, evaluate prefixed schemas in a writable catalog. Resolve identifiers at runtime. The dev catalog, metadata schema and internal managed volume exist. The [filesystem experiment](../experiments/0001-databricks-filesystem-compatibility.md) must inform the publication and persistence design before the generator uses managed storage.
 
 ## Private state for a continuing source
 
