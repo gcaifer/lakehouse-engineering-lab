@@ -131,21 +131,18 @@ PYTHON
 
 Expect `NextIdentifiers(trial=11, plot=1501, observation=6001)`. These are the proposed next counters. The committed counters stay at one until a verified transition. See [ADR 0004](docs/decisions/0004-persistent-source-state.md).
 
-## Verify three local deliveries
+## Run and retry three local deliveries
 
-This temporary example uses the same seed for all three batches. The caller checks each published manifest against the prepared delivery before advancing the source counters. Use a fresh temporary root for each experiment.
+Initialize a fresh source once. Save each logical request UUID before executing it. Retry with that UUID, identical configuration and the same roots. This example uses fixed request IDs inside a temporary directory so the entire experiment is disposable.
 
 ```bash
 uv run --locked python - <<'PYTHON'
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import uuid4
+from uuid import UUID
 
-from lakehouse_lab.delivery import verify_batch
-from lakehouse_lab.generation import (
-    GenerationConfig, generate_reserved_dataset, inject_anomalies,
-    prepare_batch, publish_batch, serialize_dataset,
-)
+from lakehouse_lab.generation import GenerationConfig, execute_generation
 from lakehouse_lab.generation.state import ReservationConfig
 from lakehouse_lab.generation.state_store import StateStore
 
@@ -154,26 +151,39 @@ with TemporaryDirectory() as directory:
     initial = GenerationConfig()
     store = StateStore(root / "private", initial.source_system)
     store.initialize(initial)
-    for mode, trials in (("initial", 10), ("incremental", 2), ("incremental", 2)):
-        settings = ReservationConfig(
-            GenerationConfig(trials=trials), mode=mode, rows_per_file=1000
+    first = ReservationConfig(initial, rows_per_file=1000)
+    later = ReservationConfig(replace(initial, trials=2), mode="incremental",
+                              rows_per_file=1000)
+    for key in (1, 1, 2, 2, 3, 1):
+        result = execute_generation(
+            request_id=UUID(int=key),
+            config=first if key == 1 else later,
+            state_root=root / "private",
+            staging_root=root / "staging",
+            output_root=root / "delivery",
         )
-        pending = store.reserve(uuid4(), settings)
-        _, references = store.load()
-        data = generate_reserved_dataset(pending, references)
-        source = inject_anomalies(data, settings.anomalies).dataset
-        staged = serialize_dataset(source, root / "staging", settings.rows_per_file)
-        prepared = prepare_batch(staged)
-        result = publish_batch(prepared.batch_directory, root / "delivery")
-        verified = verify_batch(result.manifest_path, root / "delivery")
-        if verified != prepared.manifest:
-            raise RuntimeError("Unexpected published manifest")
-        store.advance(pending)
-        print(verified.mode, len(verified.files), verified.record_count)
+        print(key, result.status, result.revision, result.file_count, result.record_count)
+    print("Current revision", store.load()[0].revision)
 PYTHON
 ```
 
-Expect `initial 14 7623` followed by `incremental 4 1502` twice. Each increment adds two trials, 300 plots and 1,200 observations. Consumers need the initial reference tables to resolve parent keys. This example assumes one writer and uninterrupted execution. Automated recovery and completed-request history remain planned.
+Expected output
+
+```text
+1 published 1 14 7623
+1 already_completed 1 14 7623
+2 published 2 4 1502
+2 already_completed 2 4 1502
+3 published 3 4 1502
+1 already_completed 1 14 7623
+Current revision 3
+```
+
+The last retry returns the original revision of request 1. Each increment adds two trials, 300 plots and 1,200 observations. Consumers need the initial reference tables to resolve parent keys.
+
+If execution stops after reservation, repeat the same call. A successful recovery returns `resumed` when it finishes pending work or `already_completed` when the state commit had succeeded. Conflicting inputs and damaged completed deliveries raise errors. Keep the original state and delivery directories for investigation.
+
+Use one local writer and stable roots. Private state format 2.0.0 rejects older state without modifying it. Keep legacy sources with their original software until migration is available. See [ADR 0005](docs/decisions/0005-generation-coordination-and-recovery.md).
 
 ## Repository guide
 
