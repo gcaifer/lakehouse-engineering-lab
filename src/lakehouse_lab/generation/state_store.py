@@ -10,8 +10,11 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import UUID
 
+from lakehouse_lab.delivery import BatchManifest
+
 from .anomaly_config import AnomalyConfig
 from .config import GenerationConfig
+from .history import CompletedRequest
 from .models import Crop, Genotype, Location, Season, Trait
 from .reference_data import ReferenceData
 from .state import (
@@ -42,6 +45,12 @@ def _snapshot(source: str, refs: ReferenceData) -> bytes:
 def _encode(state: SourceState) -> bytes:
     data = asdict(state)
     data["state_version"] = STATE_VERSION
+    history = {}
+    for item in data["completed_requests"]:
+        item["batch_id"] = str(item["batch_id"])
+        item["generated_at"] = item["generated_at"].isoformat()
+        history[str(item.pop("request_id"))] = item
+    data["completed_requests"] = history
     if state.last_completed_batch_id:
         data["last_completed_batch_id"] = str(state.last_completed_batch_id)
     pending = state.pending_request
@@ -91,6 +100,19 @@ def _pending(data: dict) -> PendingRequest:
     )
 
 
+def _history(entries: dict) -> tuple[CompletedRequest, ...]:
+    records = []
+    for key, item in entries.items():
+        item["batch_id"] = UUID(item["batch_id"])
+        item["generated_at"] = datetime.fromisoformat(item["generated_at"])
+        ids = item["identifiers"]
+        item["identifiers"] = Reservation(
+            NextIdentifiers(**ids["start"]), NextIdentifiers(**ids["stop"])
+        )
+        records.append(CompletedRequest(request_id=UUID(key), **item))
+    return tuple(sorted(records, key=lambda entry: entry.revision))
+
+
 def _decode(raw: bytes) -> SourceState:
     try:
         data = json.loads(raw)
@@ -108,6 +130,7 @@ def _decode(raw: bytes) -> SourceState:
             NextIdentifiers(**data["next_identifiers"]),
             UUID(last) if last is not None else None,
             _pending(pending) if pending is not None else None,
+            _history(data["completed_requests"]),
         )
         # Reject noncanonical encodings, unexpected fields and duplicate keys.
         if _encode(state) != raw:
@@ -202,9 +225,9 @@ class StateStore:
         assert updated.pending_request is not None
         return updated.pending_request
 
-    def advance(self, pending: PendingRequest) -> SourceState:
+    def advance(self, pending: PendingRequest, manifest: BatchManifest) -> SourceState:
         """Advance counters only after the caller verifies publication."""
         state, _ = self.load()
-        updated = state.advance(pending)
+        updated = state.advance(pending, manifest)
         _write(self.state_path, _encode(updated))
         return updated

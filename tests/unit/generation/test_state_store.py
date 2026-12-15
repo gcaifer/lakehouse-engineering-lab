@@ -43,7 +43,7 @@ def test_snapshot_contains_only_clean_references(store, dataset, config):
     assert store.reference_path.read_bytes() == original
 
 
-def test_pending_round_trip_and_conflict_detection(tmp_path, store, config):
+def test_pending_round_trip_and_conflict_detection(tmp_path, store, config, inventory):
     settings = ReservationConfig(
         config, anomalies=AnomalyConfig(enabled=True, duplicate_record=0.1)
     )
@@ -61,21 +61,22 @@ def test_pending_round_trip_and_conflict_detection(tmp_path, store, config):
     with pytest.raises(StateError, match="pending"):
         reopened.reserve(key, replace(settings, rows_per_file=1))
     assert before == store.state_path.read_bytes()
-    committed = reopened.advance(pending)
+    manifest = inventory(pending)
+    committed = reopened.advance(pending, manifest)
     assert store.load()[0] == committed
     assert committed.next_identifiers == NextIdentifiers(11, 81, 321)
     with pytest.raises(StateError):
-        reopened.advance(pending)
+        reopened.advance(pending, manifest)
 
 
-def test_automatic_metadata_and_incremental_allocation(tmp_path):
+def test_automatic_metadata_and_incremental_allocation(tmp_path, inventory):
     config = GenerationConfig()
     store = StateStore(tmp_path, config.source_system)
     store.initialize(config)
     initial = store.reserve(UUID(int=1), ReservationConfig(config))
     assert initial.batch_id.version == 4 and not initial.generated_at.microsecond
     assert store.load()[0].pending_request == initial
-    store.advance(initial)
+    store.advance(initial, inventory(initial))
     settings = ReservationConfig(replace(config, trials=2, seed=43), mode="incremental")
     with pytest.raises(StateError, match="redefine"):
         store.reserve(
@@ -155,8 +156,11 @@ def test_pending_corruption_even_with_valid_file_checksum(store, config, field):
 
 
 @pytest.mark.parametrize("after_replace", [False, True])
-def test_interrupted_state_replacement(store, config, monkeypatch, after_replace):
+def test_interrupted_state_replacement(
+    store, config, monkeypatch, after_replace, inventory
+):
     request = store.reserve(UUID(int=10), ReservationConfig(config))
+    manifest = inventory(request)
     original = state_store.os.replace
 
     def interrupt(src, dst):
@@ -167,7 +171,7 @@ def test_interrupted_state_replacement(store, config, monkeypatch, after_replace
     with monkeypatch.context() as patch:
         patch.setattr(state_store.os, "replace", interrupt)
         with pytest.raises(OSError, match="interrupted"):
-            store.advance(request)
+            store.advance(request, manifest)
     recovered, _ = store.load()
     if after_replace:
         assert recovered.pending_request is None
@@ -176,7 +180,7 @@ def test_interrupted_state_replacement(store, config, monkeypatch, after_replace
     else:
         assert recovered.pending_request == request
         assert recovered.next_identifiers == request.identifiers.start
-        assert store.advance(request).revision == 1
+        assert store.advance(request, manifest).revision == 1
     assert set(store.directory.iterdir()) == {store.state_path, store.reference_path}
 
 

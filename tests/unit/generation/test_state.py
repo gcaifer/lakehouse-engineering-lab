@@ -16,7 +16,7 @@ from lakehouse_lab.generation.state import (
 )
 
 
-def test_consecutive_reservations_consume_clean_counts_only():
+def test_consecutive_reservations_consume_clean_counts_only(inventory):
     config = GenerationConfig()
     state = SourceState(config.source_system, "a" * 64)
     settings = ReservationConfig(
@@ -31,7 +31,7 @@ def test_consecutive_reservations_consume_clean_counts_only():
     assert first.identifiers == Reservation(
         NextIdentifiers(), NextIdentifiers(11, 1501, 6001)
     )
-    committed = reserved.advance(first)
+    committed = reserved.advance(first, inventory(first))
     assert committed.last_completed_batch_id == first.batch_id
     assert committed.revision == 1 and committed.pending_request is None
     incremental = ReservationConfig(replace(config, trials=2), mode="incremental")
@@ -40,7 +40,7 @@ def test_consecutive_reservations_consume_clean_counts_only():
         request = pending.pending_request
         assert request.base_revision == revision
         assert request.identifiers.start == committed.next_identifiers
-        committed = pending.advance(request)
+        committed = pending.advance(request, inventory(request))
     assert committed.next_identifiers == NextIdentifiers(15, 2101, 8401)
 
 
@@ -90,7 +90,7 @@ def test_plot_exhaustion_at_exclusive_stop():
         Reservation.allocate(start, replace(one, trials=2))
 
 
-def test_invalid_pending_and_state_transitions():
+def test_invalid_pending_and_state_transitions(inventory):
     state = SourceState("synthetic_field_trials", "a" * 64)
     config = ReservationConfig(GenerationConfig())
     with pytest.raises(StateError):
@@ -99,11 +99,12 @@ def test_invalid_pending_and_state_transitions():
         state.reserve(UUID(int=1), replace(config, mode="incremental"))
     pending = state.reserve(UUID(int=1), config)
     request = pending.pending_request
+    manifest = inventory(request)
     with pytest.raises(StateError):
-        pending.advance(replace(request, batch_id=UUID(int=9)))
-    committed = pending.advance(request)
+        pending.advance(replace(request, batch_id=UUID(int=9)), manifest)
+    committed = pending.advance(request, manifest)
     with pytest.raises(StateError):
-        committed.advance(request)
+        committed.advance(request, manifest)
     with pytest.raises(StateError):
         committed.reserve(UUID(int=2), config)
     with pytest.raises(StateError):
