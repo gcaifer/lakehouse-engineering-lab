@@ -27,4 +27,4 @@ For dev, evaluate a lakehouse_lab_dev catalog with landing, bronze, silver, gold
 
 ## Private state for a continuing source
 
-[Source state](../decisions/0004-persistent-source-state.md) lives in a separate, producer-only root such as `data/source_state/`. It records clean references and pending allocations. Ingestion must track its own processing progress independently. The local state API is available for testing. Connecting it to generation and verified publication is planned for later steps.
+[Source state](../decisions/0004-persistent-source-state.md) lives in a separate, producer-only root such as `data/source_state/`. It records clean references and pending allocations. Ingestion must track its own processing progress independently. The local generator consumes a pending reservation and its clean snapshot. The caller verifies publication before advancing state. A crash between these operations requires reconciliation. Automated recovery remains planned.

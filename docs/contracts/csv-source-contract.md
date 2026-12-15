@@ -89,7 +89,7 @@ OBS000003,PLT000003,TRT003,2026-02-10,\N,synthetic_field_trials,550e8400-e29b-41
 
 ## Local staging in 1.4.1
 
-The serializer checks the entire initial batch for all eight nonempty entity collections, exact column sets, compatible source values and consistent delivery metadata before creating a batch directory. Input dictionary order is immaterial. File headers follow the exact sequences above. Malformed business values remain intact for downstream validation.
+The serializer checks each batch for the exact set of nonempty entity collections required by its mode, exact column sets, compatible source values and consistent delivery metadata before creating a batch directory. Input dictionary order is immaterial. File headers follow the exact sequences above. Malformed business values remain intact for downstream validation.
 
 Sort primary keys as text, with null keys first and stable ties. Split on parsed data records, excluding headers. A positive integer limit defaults to 10,000. Reject more than 9,999 parts per entity. Staged files follow the published naming pattern below under `staging/`.
 
@@ -97,7 +97,7 @@ Each returned file descriptor has an entity, path, record count and in-memory `s
 
 ## Delivery and completion
 
-Stage 1.4.2 implements local initial batches only. Incremental deliveries remain planned and are rejected by this version of the reader.
+The local producer and reader support both modes. An initial manifest covers all eight entities. An incremental manifest covers exactly `trials`, `plots` and `observations`. Each required entity must contribute at least one record across its parts. Verification checks delivery integrity. Resolving references to earlier deliveries requires source history.
 
 Use a configurable root under ignored `data/` locally. The future managed volume will supply its own root. Paths below are relative to that root.
 
@@ -110,7 +110,7 @@ control/<batch_id>.json
 
 Use the lower-case entity names above. Derive the compact UTC timestamp from generated_at, for example `20261215T120000Z`. Start the four-digit part sequence at `0001` independently for each entity. Sort records by primary key before splitting, preserving relative order for duplicate IDs.
 
-1. Stage all parts. An initial delivery must include all eight entities. Incremental deliveries may omit unchanged entities and reference previously delivered parents. Validate headers, part sequences and record counts before publication.
+1. Stage all parts. An initial delivery must include all eight entities. Incremental deliveries omit the five unchanged reference entities and reference previously delivered parents. Validate headers, part sequences and record counts before publication.
 2. Publish complete parts without overwriting existing paths. Keep staging outside discovery. Validate platform-specific copy completion before relying on a move. If a part fails, withhold the completion manifest.
 3. Publish one UTF-8 JSON manifest last. Include the three shared fields, `schema_version` (string `1.0.0`), `mode` (`initial` or `incremental`) and a nonempty `files` array. Each entry contains `entity`, `path` relative to the root, `record_count` (integer ≥ 0 after anomaly injection) and `sha256` (64 lowercase hex digits over the final file bytes).
 4. Discover only completed manifests under control. Require a supported version, distinct paths confined to the matching published batch and entity, matching metadata, contiguous sequences, counts and checksums. Ignore unlisted parts. Withhold the whole batch on incomplete or conflicting evidence. Row-level quality issues are evaluated separately.
@@ -132,4 +132,4 @@ Version the contract independently of the package. Patch revisions clarify wordi
 
 ## Producer state boundary
 
-Source state versions, request IDs, reserved counters, clean snapshots and configuration fingerprints stay private to the producer. The public delivery identity remains the batch UUID. A pending reservation does not signal a complete delivery. Contract v1.0.0 remains unchanged and the current serializer and reader still support initial deliveries only.
+Source state versions, request IDs, reserved counters, clean snapshots and configuration fingerprints stay private to the producer. The public delivery identity remains the batch UUID. A pending reservation does not signal a complete delivery. Contract v1.0.0 remains unchanged.
