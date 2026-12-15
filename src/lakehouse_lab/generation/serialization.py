@@ -7,32 +7,10 @@ from io import StringIO
 from pathlib import Path
 from uuid import UUID
 
+from lakehouse_lab.delivery.schema import COLUMNS, METADATA
+
 from .source_records import Rows, SourceDataset
 
-_METADATA = ("source_system", "batch_id", "generated_at")
-_COLUMNS = {
-    "crops": ("crop_id", "crop_name"),
-    "seasons": ("season_id", "season_name", "start_date", "end_date"),
-    "locations": ("location_id", "location_name", "region"),
-    "genotypes": ("genotype_id", "crop_id", "genotype_name"),
-    "trials": (
-        "trial_id",
-        "crop_id",
-        "season_id",
-        "location_id",
-        "planting_date",
-        "harvest_date",
-    ),
-    "plots": ("plot_id", "trial_id", "genotype_id", "replication", "plot_number"),
-    "traits": ("trait_id", "trait_name", "measurement_unit"),
-    "observations": (
-        "observation_id",
-        "plot_id",
-        "trait_id",
-        "observation_date",
-        "observed_value",
-    ),
-}
 _NULL = r"\N"
 
 
@@ -64,13 +42,13 @@ def _validate(source: SourceDataset, limit: int) -> tuple[str, str]:
     if type(limit) is not int or limit < 1:
         raise ValueError("rows_per_file must be a positive integer")
     metadata = None
-    for entity, columns in _COLUMNS.items():
+    for entity, columns in COLUMNS.items():
         rows = getattr(source, entity)
         if not rows:
             raise ValueError(f"Initial batch requires nonempty {entity}")
         if len(rows) > 9999 * limit:
             raise ValueError(f"{entity} requires more than 9999 files")
-        expected = set(columns + _METADATA)
+        expected = set(columns + METADATA)
         for index, row in enumerate(rows):
             if row.keys() != expected:
                 raise ValueError(f"{entity}[{index}] has missing or unexpected columns")
@@ -79,7 +57,7 @@ def _validate(source: SourceDataset, limit: int) -> tuple[str, str]:
                     raise ValueError(
                         f"Invalid source representation for {entity}[{index}].{key}"
                     )
-            current = tuple(row[key] for key in _METADATA)
+            current = tuple(row[key] for key in METADATA)
             if metadata is None:
                 if not all(value and value.strip() for value in current):
                     raise ValueError("Missing batch metadata")
@@ -136,7 +114,7 @@ def serialize_dataset(
     directory = Path(output_directory) / batch_id
     directory.mkdir(parents=True, exist_ok=False)
     files = []
-    for entity, columns in _COLUMNS.items():
+    for entity, columns in COLUMNS.items():
         rows = getattr(source, entity)
         order = _sorted_indices(rows, columns[0])
         folder = directory / entity
@@ -146,6 +124,6 @@ def serialize_dataset(
             part = StagedFile(
                 entity, folder / name, tuple(order[start : start + rows_per_file])
             )
-            _write_part(part, rows, columns + _METADATA)
+            _write_part(part, rows, columns + METADATA)
             files.append(part)
     return SerializationResult(directory, tuple(files))
