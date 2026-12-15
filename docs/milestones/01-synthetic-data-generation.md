@@ -12,7 +12,7 @@ A primary key detects a repeated source ID. A second ID with the same plot, trai
 
 ### Initial generation specification
 
-The table covers the full milestone. GenerationConfig currently accepts the initial generation fields through replications. The four traits are fixed. AnomalyConfig owns the quality settings. File splitting is deferred.
+The table covers the full milestone. GenerationConfig currently accepts the initial generation fields through replications. The four traits are fixed. AnomalyConfig owns the quality settings. The serializer accepts rows_per_file.
 
 | Parameter | Default | Constraint |
 | --- | --- | --- |
@@ -116,9 +116,24 @@ Each manifest entry stores the batch, entity, original ID, scenario, column, bef
 
 Local checks covered all nine scenarios, exact counts, disjoint selection, field preservation, replay, global random state, disabled settings, invalid rates, capacity and contract headers. The manifest remains in memory and separate from the source rows.
 
+## 1.4.1 CSV serialization and file partitioning · 2026-12-15
+
+Use the [staging example](../../README.md) with a clean or anomalous SourceDataset. The [contract](../contracts/csv-source-contract.md) fixes column order independently of dictionary construction. Explicit columns catch schema drift even when a first row happens to omit a field.
+
+Stable sorting of row indices preserves duplicates and lets evaluation map each input to a file and record number without exposing private labels. Tracking indices requires memory proportional to row count. The writer quotes fields containing carriage returns or newlines and uses LF for record boundaries. Explicit null encoding keeps empty strings distinct.
+
+### Verification and limitations
+
+- The clean default yielded 8 files at 10,000 rows per file and 14 at 1,000. Both contained 7,623 records.
+- A separate full anomaly run at 1,000 rows per file yielded 15 files and 7,683 records. Reading back the files located all 451 injected events, including duplicate copies.
+- Temporary-directory tests cover byte-identical replay under separate roots, structural errors, metadata, limits, stable sorting, quoting and overwrite protection.
+- A filesystem failure can leave a partial staging directory. Existing directories are refused even for identical content. Inspect incomplete work and use a fresh staging root for a manual retry. No consumer should monitor staging.
+
 ### Remaining work
 
-1. **1.4** Test CSV round trips, incremental identity, publication failures and immutable retries.
-2. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
+1. **1.4.2** Implement immutable publication, checksums, completion manifests and retry tests.
+2. **1.4.3** Support incremental identity and persistent source state.
+3. **1.4.4** Add command-line execution and logging.
+4. **1.5** Verify managed storage and a bounded manual generator job after separate approval.
 
 Each step requires approval. Workspace execution and cloud publication semantics remain untested.

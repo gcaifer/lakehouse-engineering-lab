@@ -1,6 +1,6 @@
 # Field trial CSV contract v1.0.0
 
-This is a specification for the planned generator and its independent consumer. The [relational dictionary](../architecture/agricultural-data-model.md) defines the logical fields, units, keys and clean-data constraints. The [milestone plan](../milestones/01-synthetic-data-generation.md) defines generation parameters.
+This is a specification for the generator and its planned independent consumer. The [relational dictionary](../architecture/agricultural-data-model.md) defines the logical fields, units, keys and clean-data constraints. The [milestone plan](../milestones/01-synthetic-data-generation.md) defines generation parameters.
 
 ## Record encoding
 
@@ -22,7 +22,7 @@ An entity ID survives a subsequent delivery. A new batch ID alone never makes an
 
 ### In-memory representation
 
-`to_source_records` supplies the following columns in order, including metadata. A missing field value is Python `None` until the future writer encodes it as `\N`. Malformed test values remain literal text. Neither anomaly labels nor row indices belong in CSV. This clarification leaves contract v1.0.0 unchanged.
+`to_source_records` supplies the following columns in order, including metadata. A missing field value is Python `None` until the staging writer encodes it as `\N`. Malformed test values remain literal text. Neither anomaly labels nor row indices belong in CSV. This clarification leaves contract v1.0.0 unchanged.
 
 ## Exact headers
 
@@ -87,7 +87,17 @@ OBS000002,PLT000002,TRT003,2026-02-10,abc,synthetic_field_trials,550e8400-e29b-4
 OBS000003,PLT000003,TRT003,2026-02-10,\N,synthetic_field_trials,550e8400-e29b-41d4-a716-446655440000,2026-12-15T12:00:00Z
 ```
 
+## Local staging in 1.4.1
+
+The serializer checks the entire initial batch for all eight nonempty entity collections, exact column sets, compatible source values and consistent delivery metadata before creating a batch directory. Input dictionary order is immaterial. File headers follow the exact sequences above. Malformed business values remain intact for downstream validation.
+
+Sort primary keys as text, with null keys first and stable ties. Split on parsed data records, excluding headers. A positive integer limit defaults to 10,000. Reject more than 9,999 parts per entity. Staged files follow the published naming pattern below under `staging/`.
+
+Each returned file descriptor has an entity, path, record count and in-memory `source_indices`. Entry zero identifies the serializer input index for the first data record in that file. For evaluation, match the entity and the injector's zero-based output index. Embedded newlines mean logical record numbers can differ from physical line numbers. These coordinates never enter the CSV.
+
 ## Delivery and completion
+
+The following protocol describes the target publication stage. Local staging currently stops after writing parts.
 
 Use a configurable root under ignored `data/` locally. The future managed volume will supply its own root. Paths below are relative to that root.
 

@@ -55,6 +55,25 @@ PYTHON
 
 Expected output is `6000 6060 180`. The 120 missing values replace fields. The 60 duplicates add rows. Only `result.dataset` belongs in future publication. Keep `result.manifest` private to evaluation tests. See [ADR 0002](docs/decisions/0002-source-records.md) for the conversion boundary.
 
+## Stage an initial CSV batch locally
+
+Stage 1.4.1 writes the eight entities to a fresh batch directory under the Git-ignored staging root. Run from the repository root.
+
+```bash
+uv run --locked python - <<'PYTHON'
+from lakehouse_lab.generation import (
+    GenerationConfig, generate_dataset, serialize_dataset, to_source_records,
+)
+
+source = to_source_records(generate_dataset(GenerationConfig()))
+result = serialize_dataset(source, "data/source_files/staging", rows_per_file=1000)
+print(result.batch_directory)
+print(len(result.files), result.record_count)
+PYTHON
+```
+
+Expect 14 files and 7,623 data records. Each run with a new UUID creates a separate directory. For anomaly tests, pass the injection result's `dataset` alone. Reusing an existing batch directory raises `FileExistsError`. Staged files are working copies. Publication and completion manifests are planned for 1.4.2.
+
 ## Repository guide
 
 - `src/lakehouse_lab/` contains the package and its `generation/` modules. `tests/unit/` covers packaging and generation.
