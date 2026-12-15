@@ -36,6 +36,25 @@ PYTHON
 
 Expected output is `10 1500 6000`. With the same runtime and generator, the seed reproduces the agricultural records. For exact batch replay, also supply a fixed UUID and a UTC datetime at whole-second precision. See the [generation notes](docs/milestones/01-synthetic-data-generation.md) for constraints. The example writes no files and needs no workspace access.
 
+## Inject reproducible data quality issues in memory
+
+Sub-milestone 1.3 adds an optional second step. Run from the repository root after setup.
+
+```bash
+uv run --locked python - <<'PYTHON'
+from lakehouse_lab.generation import (
+    AnomalyConfig, GenerationConfig, generate_dataset, inject_anomalies,
+)
+
+clean = generate_dataset(GenerationConfig())
+settings = AnomalyConfig(enabled=True, seed=42, missing_value=0.02, duplicate_record=0.01)
+result = inject_anomalies(clean, settings)
+print(len(clean.observations), len(result.dataset.observations), len(result.manifest))
+PYTHON
+```
+
+Expected output is `6000 6060 180`. The 120 missing values replace fields. The 60 duplicates add rows. Only `result.dataset` belongs in future publication. Keep `result.manifest` private to evaluation tests. See [ADR 0002](docs/decisions/0002-source-records.md) for the conversion boundary.
+
 ## Repository guide
 
 - `src/lakehouse_lab/` contains the package and its `generation/` modules. `tests/unit/` covers packaging and generation.
