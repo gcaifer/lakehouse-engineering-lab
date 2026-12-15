@@ -225,13 +225,17 @@ Step 1.5.1.3e.1 records the [experimental evidence](../experiments/0001-databric
 
 The [storage protocols](../../src/lakehouse_lab/generation/storage.py) separate source state transitions from batch publication. `SourceStateRepository` follows the existing `StateStore` signatures. `BatchPublisher.verify` takes a batch UUID and an expected SHA-256 digest so a completed request can be verified after staging disappears. It returns the manifest and its path for the existing generation result.
 
-The coordinator still uses the local functions directly. The local publisher adapter and coordinator changes follow in separate increments.
+### Step 1.5.2.1b — Local storage adapters
+
+`StateStore` already implements the repository protocol. [LocalBatchPublisher](../../src/lakehouse_lab/generation/local_storage.py) binds the existing publication and verification functions to one delivery root. It checks the staged inventory against the prepared manifest before publication and requires identical manifest bytes on retry. Even a whitespace change in otherwise valid JSON breaks the recorded digest.
+
+The [local contract tests](../../tests/unit/generation/test_local_storage.py) cover reservation, publication, verification after staging goes offline, stale completion, partial deliveries and damaged evidence. The coordinator still calls the original functions directly.
 
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.1b–d | Adapt local storage, inject it into the coordinator and test recovery | Existing CLI, Python API and local recovery tests remain green |
+| 1.5.2.1c–d | Inject local storage into the coordinator and test recovery | Existing CLI, Python API and local recovery tests remain green |
 | 1.5.2.2 | Evaluate managed publication | Overwrite protection, interrupted uploads, marker visibility and safe retries |
 | 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
