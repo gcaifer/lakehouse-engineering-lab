@@ -19,6 +19,14 @@ class StateError(ValueError):
     """An invalid state or request would make allocation unsafe."""
 
 
+class RequestConflictError(StateError):
+    """A request cannot replace pending work or change a completed request."""
+
+
+class ConfigurationError(StateError):
+    """The requested inputs are invalid for this delivery."""
+
+
 @dataclass(frozen=True, slots=True)
 class CompletedRequest:
     request_id: UUID
