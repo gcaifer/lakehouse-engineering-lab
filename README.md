@@ -39,7 +39,7 @@ The [Databricks experiment](docs/experiments/0001-databricks-filesystem-compatib
 
 [Proposed ADR 0007](docs/decisions/0007-portable-generation-storage.md) keeps the local generator intact and evaluates driver staging, a managed volume publisher and Delta-backed source state. The [runbook](docs/runbooks/filesystem-compatibility.md) explains how to reproduce the local baseline.
 
-The [exclusive publication experiment](docs/experiments/0002-managed-publication.md) exposed partial files under their final names on local storage. An exclusive retry could preserve those bytes but could not finish the delivery. The local generator continues to use hard links. See the [diagnostic runbook](docs/runbooks/managed-publication.md) to reproduce the observations.
+The [exclusive publication experiment](docs/experiments/0002-managed-publication.md) exposed partial files under their final names on local storage. An exclusive retry could preserve those bytes but could not finish the delivery. The local generator continues to use hard links. The [diagnostic notebook](notebooks/diagnostics/02_managed_publication.py) defaults to disabled and has been tested offline. See the [runbook](docs/runbooks/managed-publication.md) for local reproduction and the planned volume checks.
 
 ## Generate clean records in memory
 

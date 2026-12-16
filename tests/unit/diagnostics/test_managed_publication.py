@@ -136,3 +136,43 @@ def test_failed_report_write_stops_run(tmp_path, monkeypatch):
     monkeypatch.setattr(experiment, "_write", lambda path, data: False)
     with pytest.raises(FileIntegrityError, match="diagnostic report"):
         run(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "root",
+    [
+        "/tmp/dev",
+        "/Volumes/dev/landing/generator_internal",
+        "/Volumes/dev/metadata/other",
+        "/Volumes/dev/metadata/generator_internal/source_state",
+        "/Volumes/dev/metadata/../generator_internal",
+    ],
+)
+def test_volume_mode_rejects_unapproved_roots(root):
+    with pytest.raises(ValueError, match="Expected"):
+        experiment.run_publication_experiment(
+            Path(root), storage="unity_catalog_volume"
+        )
+    with pytest.raises(ValueError, match="Expected"):
+        experiment.verify_publication_experiment(
+            Path(root),
+            storage="unity_catalog_volume",
+            experiment_id=KEY,
+            report_sha256="a" * 64,
+        )
+
+
+def test_report_bound_to_storage_and_package(tmp_path, monkeypatch):
+    report = run(tmp_path)
+    digest = report["report_sha256"]
+    with monkeypatch.context() as patch:
+        patch.setattr(experiment, "_validate_root", lambda *_: None)
+        check = experiment.verify_publication_experiment(
+            tmp_path,
+            storage="unity_catalog_volume",
+            experiment_id=KEY,
+            report_sha256=digest,
+        )
+        assert check["status"] == "FAIL"
+    monkeypatch.setattr(experiment, "__version__", "other")
+    assert verify(tmp_path, digest)["status"] == "FAIL"

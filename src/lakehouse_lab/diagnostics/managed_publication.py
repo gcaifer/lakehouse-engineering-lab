@@ -1,6 +1,7 @@
-"""Local experiment for exclusive creation under final CSV and manifest names."""
+"""Probe exclusive creation at final names on local or internal volume storage."""
 
 import json
+import platform
 import re
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -19,12 +20,12 @@ from lakehouse_lab.delivery import (
 from lakehouse_lab.delivery.validation import checked_path, verify_file
 from lakehouse_lab.generation import PreparedBatch
 
-from .filesystem import _prepare_fixture, _read, _suite, _validate_root, _write
+from .filesystem import Storage, _prepare_fixture, _read, _suite, _validate_root, _write
 from .probes import Suite, require_existing
 
 
-def _directory(root: Path, key: UUID) -> Path:
-    _validate_root(root, "local", key)
+def _directory(root: Path, key: UUID, storage: Storage = "local") -> Path:
+    _validate_root(root, storage, key)
     return checked_path(root, f"diagnostics/managed_publication/{key}")
 
 
@@ -212,19 +213,26 @@ def _publication(suite: Suite, folder: Path, prepared: PreparedBatch) -> dict:
 
 
 def run_publication_experiment(
-    root: Path, *, experiment_id: UUID | None = None, budget_seconds: float = 60
+    root: Path,
+    *,
+    storage: Storage = "local",
+    experiment_id: UUID | None = None,
+    budget_seconds: float = 60,
 ) -> dict:
-    """Probe a fresh local tree. Retain the returned report digest separately."""
+    """Probe a fresh diagnostic tree. Retain the returned report digest separately."""
     suite = _suite(budget_seconds)
     key = uuid4() if experiment_id is None else experiment_id
-    folder = _directory(root, key)
-    folder.mkdir(parents=True, exist_ok=False)
+    folder = _directory(root, key, storage)
+    if folder.exists():
+        raise FileExistsError("Experiment already exists")
     with TemporaryDirectory() as staging:
         prepared = _prepare_fixture(staging, key)
+        folder.mkdir(parents=True, exist_ok=False)
         observations = _publication(suite, folder, prepared)
     report = dict(
         experiment_id=str(key),
-        storage_type="local",
+        storage_type=storage,
+        python_version=platform.python_version(),
         package_version=__version__,
         timestamp=datetime.now(UTC).isoformat(),
         manifest_sha256=sha256(prepared.manifest.to_bytes()).hexdigest(),
@@ -239,12 +247,12 @@ def run_publication_experiment(
 
 
 def verify_publication_experiment(
-    root: Path, *, experiment_id: UUID, report_sha256: str
+    root: Path, *, experiment_id: UUID, report_sha256: str, storage: Storage = "local"
 ) -> dict:
     """Read only the successful delivery using a separately retained report digest."""
-    folder = _directory(root, experiment_id)
     if not re.fullmatch("[a-f0-9]{64}", report_sha256):
         raise ValueError("Invalid report digest")
+    folder = _directory(root, experiment_id, storage)
 
     def verify() -> bool:
         raw = _read(checked_path(folder, "report.json"))
@@ -253,7 +261,8 @@ def verify_publication_experiment(
         report = json.loads(raw)
         if (
             report["experiment_id"] != str(experiment_id)
-            or report["storage_type"] != "local"
+            or report["storage_type"] != storage
+            or report["package_version"] != __version__
         ):
             return False
         out = checked_path(folder, "complete")

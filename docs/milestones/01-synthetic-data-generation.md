@@ -260,11 +260,24 @@ Locked dependency sync, Ruff linting and formatting, and all 318 tests passed. A
 
 Locked sync, Ruff checks and all 337 tests passed locally, including 19 new tests. Seven of the 18 initial diagnostic checks exposed unsafe behavior. The tests assert that the diagnostic reports those findings accurately. The production publisher is unchanged. The local result rules out relying on exclusive creation alone for this filesystem. The managed volume still requires its own measurements.
 
+### Step 1.5.2.2b — Offline notebook and wheel preparation
+
+The [source notebook](../../notebooks/diagnostics/02_managed_publication.py) starts disabled. Probe mode runs a temporary driver baseline and a separate experiment restricted to the development catalog's internal diagnostic volume. Verify mode checks the retained volume UUID and report digest without rerunning the probes. The [runbook](../runbooks/managed-publication.md) separates artifact preparation, upload and both manual executions.
+
+Locked sync, Ruff lint and formatting, and all 357 tests passed locally. The 20 new tests cover widget handling, sanitized errors, volume path restrictions, report identity and read-only verification. A clean Python 3.12.16 environment installed the wheel without development dependencies. All 33 Python files in the wheel matched the source tree byte for byte. Disabled mode, probe mode and verification in a fresh process ran with simulated widgets and temporary local storage. All 29 files in the simulated volume retained their bytes.
+
+| Reviewed local artifact | SHA-256 |
+| --- | --- |
+| `dist/managed-publication/lakehouse_lab-0.1.0-py3-none-any.whl` | `dfd8484995c75db83a8cb1fd34ad6a2c88b61a83aef0f87bfa158e148680f738` |
+| `notebooks/diagnostics/02_managed_publication.py` | `740a642b1357b46c948fd9bb99238f011ff5fa13fa1e6d9c81af1cb2ff7574db` |
+
+No artifacts were uploaded and no managed storage was accessed in this increment.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.2b–f | Prepare and evaluate the managed volume experiment | Reviewed artifacts, bounded executions, independent verification and recorded findings |
+| 1.5.2.2c–f | Upload and evaluate the managed volume experiment | Verified artifact hashes, bounded executions, independent verification and recorded findings |
 | 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
