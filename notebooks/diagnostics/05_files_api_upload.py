@@ -1,0 +1,59 @@
+# Databricks notebook source
+# MAGIC %md
+# MAGIC # 05 · Files API conditional upload
+# MAGIC Keep disabled during setup. Set widget behavior to **Do Nothing**.
+# MAGIC Only after separate execution approval, use the reviewed wheel and upload
+# MAGIC mode once. This can leave one synthetic CSV in the internal dev volume.
+# MAGIC Never supply a token, workspace URL or storage path.
+
+# COMMAND ----------
+
+import json
+import sys
+
+widgets = dbutils.widgets  # noqa: F821 - provided by Databricks
+widgets.dropdown("mode", "disabled", ["disabled", "upload"])
+widgets.text("catalog", "")
+widgets.text("expected_version", "")
+
+# COMMAND ----------
+
+
+def diagnose() -> dict:
+    try:
+        mode = widgets.get("mode")
+        if mode == "disabled":
+            return {"status": "disabled"}
+        if (
+            mode != "upload"
+            or sys.version_info[:2] != (3, 12)
+            or widgets.get("catalog") != "lakehouse_lab_dev"
+        ):
+            raise ValueError("Invalid diagnostic settings")
+
+        from lakehouse_lab import __version__
+        from lakehouse_lab.diagnostics.files_api_upload import check_upload
+
+        if widgets.get("expected_version") != __version__:
+            raise ValueError("Unexpected diagnostic wheel")
+
+        from lakehouse_lab.diagnostics.files_api_runtime import run_in_workspace
+
+        return run_in_workspace(check_upload)
+    except Exception:
+        return {"status": "failed", "stage": "setup"}
+
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC Expect 200, 412 and 412 for three create-only PUTs. A fresh GET after
+# MAGIC each must match the original bytes. Do not rerun after an ambiguous
+# MAGIC result. Keep automatic retries off and return the mode to disabled.
+
+# COMMAND ----------
+
+result = diagnose()
+print(json.dumps(result, sort_keys=True))
+if result["status"] == "failed":
+    raise RuntimeError("Files API upload check stopped. Review the reported stage.")

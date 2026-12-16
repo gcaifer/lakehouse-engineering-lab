@@ -1,4 +1,4 @@
-"""Run the notebook offline with simulated SDK and widget responses."""
+"""Run both Files API notebooks offline with simulated SDK and widget responses."""
 
 import json
 import socket
@@ -12,21 +12,23 @@ import pytest
 
 from lakehouse_lab import __version__
 from lakehouse_lab.diagnostics import files_api_access as access
+from lakehouse_lab.diagnostics import files_api_upload as upload
 
 NOTEBOOK = (
     Path(__file__).resolve().parents[2] / "notebooks/diagnostics/04_files_api_access.py"
 )
+UPLOAD = NOTEBOOK.with_name("05_files_api_upload.py")
 PARAMS = dict(mode="probe", catalog="lakehouse_lab_dev", expected_version=__version__)
 
 
-def run(**values):
+def run(notebook=NOTEBOOK, **values):
     widgets = Mock()
     widgets.dropdown.side_effect = lambda name, default, choices: values.setdefault(
         name, default
     )
     widgets.text.side_effect = values.setdefault
     widgets.get.side_effect = values.__getitem__
-    run_path(str(NOTEBOOK), init_globals={"dbutils": SimpleNamespace(widgets=widgets)})
+    run_path(str(notebook), init_globals={"dbutils": SimpleNamespace(widgets=widgets)})
 
 
 @pytest.fixture
@@ -63,6 +65,7 @@ def sdk(monkeypatch):
     response.status = 200
     response.getheader.return_value = None
     monkeypatch.setattr(access, "HTTPSConnection", Mock(return_value=conn))
+    monkeypatch.setattr(upload, "HTTPSConnection", Mock(return_value=conn))
     return SimpleNamespace(
         runtime=runtime,
         scoped=scoped,
@@ -86,9 +89,10 @@ def failed(capsys, **values):
     return result
 
 
-def test_disabled_without_sdk_or_credentials(monkeypatch, capsys):
+@pytest.mark.parametrize("notebook", [NOTEBOOK, UPLOAD])
+def test_disabled_without_sdk_or_credentials(monkeypatch, capsys, notebook):
     monkeypatch.setitem(sys.modules, "databricks.sdk", None)
-    run()
+    run(notebook)
     assert json.loads(capsys.readouterr().out) == {"status": "disabled"}
 
 
@@ -180,3 +184,64 @@ def test_denied_request_fails_the_notebook(sdk, capsys):
     result = failed(capsys)
     assert result["stage"] == "head" and result["http_status"] == 403
     sdk.conn.request.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "values", [{"mode": "probe"}, {"catalog": "other"}, {"expected_version": "old"}]
+)
+def test_upload_setup_stops_before_sdk(sdk, capsys, values):
+    with pytest.raises(RuntimeError, match="upload check stopped"):
+        run(UPLOAD, **(PARAMS | {"mode": "upload"} | values))
+    assert json.loads(capsys.readouterr().out) == {"status": "failed", "stage": "setup"}
+    sdk.config.assert_not_called()
+    upload.HTTPSConnection.assert_not_called()
+
+
+def test_upload_notebook_with_simulated_storage(sdk, capsys):
+    stored = None
+
+    def request(method, path, body, headers):
+        nonlocal stored
+        if method == "PUT" and headers["If-None-Match"] == "*":
+            sdk.response.status = 412 if stored else 200
+            if stored is None:
+                stored = body
+        elif method == "GET":
+            sdk.response.status = 200
+            sdk.response.getheader.side_effect = {
+                "Content-Length": str(len(stored))
+            }.get
+            sdk.response.read.return_value = stored
+        else:
+            pytest.fail("Unexpected operation")
+
+    sdk.conn.request.side_effect = request
+    run(UPLOAD, **(PARAMS | {"mode": "upload"}))
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    assert report["status"] == "passed" and report["verified_reads"] == 3
+    assert len(stored) == 138 and sdk.conn.request.call_count == 6
+    assert sdk.config.call_args.kwargs["scopes"] == ["files"]
+    sdk.scoped.authenticate.assert_called_once_with()
+    access.HTTPSConnection.assert_not_called()
+    assert not captured.err
+    for value in ("private", "Bearer", "cloud.databricks.com", "/Volumes/", "CRP001"):
+        assert value not in captured.out
+
+
+@pytest.mark.parametrize("stage", ["metadata", "oauth", "create"])
+def test_upload_failure_marks_task_failed_and_sanitizes_output(sdk, capsys, stage):
+    if stage == "metadata":
+        sdk.client.metastores.summary.return_value.metastore_id = "different"
+    elif stage == "oauth":
+        sdk.scoped.get_scopes.return_value = ["all-apis"]
+    else:
+        sdk.conn.getresponse.side_effect = TimeoutError("private details")
+    with pytest.raises(RuntimeError, match="upload check stopped") as error:
+        run(UPLOAD, **(PARAMS | {"mode": "upload"}))
+    assert error.value.__context__ is None
+    captured = capsys.readouterr()
+    assert not captured.err and "private" not in captured.out
+    result = json.loads(captured.out)
+    assert result["status"] == "failed" and result["stage"] == stage
+    assert sdk.conn.request.call_count == (1 if stage == "create" else 0)

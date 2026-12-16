@@ -1,11 +1,12 @@
 """One authenticated metadata request to the workspace's regional Files API."""
 
-import re
 import ssl
 from collections.abc import Callable
 from contextlib import closing
 from http.client import HTTPSConnection
 from time import perf_counter
+
+from .files_api_runtime import bearer_header, regional_host
 
 _DIRECTORY = (
     "/api/3.0/fs/directories/Volumes/lakehouse_lab_dev/metadata/generator_internal/"
@@ -16,15 +17,7 @@ def check_directory(
     *, workspace_id: int, region: str, authorize: Callable[[], str]
 ) -> dict:
     """Check directory access without listing, reading or modifying any file."""
-    if (
-        type(workspace_id) is not int
-        or not 0 < workspace_id < 2**63
-        or not isinstance(region, str)
-        or not re.fullmatch(r"[a-z]{2}-[a-z]+-[0-9]+", region)
-    ):
-        raise ValueError("Invalid AWS workspace metadata")
-
-    host = f"{workspace_id}.storage.{region}.cloud.databricks.com"
+    host = regional_host(workspace_id, region)
     start = perf_counter()
     stage = "tls"
     try:
@@ -33,9 +26,7 @@ def check_directory(
         ) as connection:
             connection.connect()
             stage = "oauth"
-            authorization = authorize()
-            if not re.fullmatch(r"Bearer [A-Za-z0-9._~+/-]+=*", authorization):
-                raise ValueError("Invalid OAuth header")
+            authorization = bearer_header(authorize)
             stage = "head"
             connection.request(
                 "HEAD", _DIRECTORY, headers={"Authorization": authorization}

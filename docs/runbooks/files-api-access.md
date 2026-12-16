@@ -17,11 +17,11 @@ Use Python 3.12 and the locked environment from the repository root.
 ```bash
 uv sync --locked
 uv run --locked pytest -q tests/unit/diagnostics/test_files_api_access.py tests/integration/test_files_api_access_notebook.py
-uv build --wheel --out-dir dist/files-api-access
-sha256sum dist/files-api-access/*.whl notebooks/diagnostics/04_files_api_access.py
+uv build --wheel --out-dir dist/files-api-upload
+sha256sum dist/files-api-upload/*.whl notebooks/diagnostics/04_files_api_access.py
 ```
 
-The tests simulate widgets, SDK responses, TLS and HTTP. They need no Databricks installation or credentials. Compare both files with the [reviewed hashes](../milestones/01-synthetic-data-generation.md#publication-follow-up--serverless-directory-check-prepared-locally). Earlier experiments also use package version `0.1.0`.
+The tests simulate widgets, SDK responses, TLS and HTTP. They need no Databricks installation or credentials. Notebook 04 now shares the [runtime authentication helper](../../src/lakehouse_lab/diagnostics/files_api_runtime.py) with notebook 05. Its only storage operation remains a directory `HEAD`. Compare the current pair with the [Phase A hashes](../milestones/01-synthetic-data-generation.md#phase-a--local-conditional-upload-diagnostic). The [earlier managed check](../milestones/01-synthetic-data-generation.md#publication-follow-up--serverless-directory-check-prepared-locally) used the notebook and wheel from `96aefcc`. Both builds identify as `0.1.0`.
 
 ## How the notebook works
 
