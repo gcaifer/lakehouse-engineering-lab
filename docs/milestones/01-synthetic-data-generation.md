@@ -361,11 +361,17 @@ The final digest matched a local reconstruction with one completion per request.
 
 [Experiment 0003](../experiments/0003-delta-state.md) supports keeping Delta as a single-writer state candidate. The managed publisher still needs a separate evaluation. No cleanup ran.
 
+### Publication follow-up — Offline Files API experiment
+
+[Experiment 0004](../experiments/0004-files-api-publication.md) simulated create-only uploads, lost responses and three interruption points. The receiver that discarded incomplete requests passed all 11 checks. The other two receivers each passed eight and failed the three retry checks. An independently retained digest detected a missing final newline even when the simulated request succeeded and the JSON reader accepted the inventory.
+
+Locked sync, Ruff lint and formatting, and all 452 tests passed, including 32 new cases. The tests require the diagnostic to report unsafe receiver behavior accurately. The production publisher, delivery contract and Databricks workspace are unchanged.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Publication follow-up before selection | Evaluate a replacement for direct exclusive writes | Confirm availability and zero additional cost, then verify interrupted transfers, reader visibility and retries |
+| Publication follow-up before selection | Establish feasibility of a managed trial or review the registry alternative | Confirm availability, authentication and zero additional cost before live tests of interrupted transfers, reader visibility and retries |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |
