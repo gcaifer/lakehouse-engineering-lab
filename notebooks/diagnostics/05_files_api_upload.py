@@ -2,8 +2,9 @@
 # MAGIC %md
 # MAGIC # 05 · Files API conditional upload
 # MAGIC Keep disabled during setup. Set widget behavior to **Do Nothing**.
-# MAGIC Only after separate execution approval, use the reviewed wheel and upload
-# MAGIC mode once. This can leave one synthetic CSV in the internal dev volume.
+# MAGIC Only use the reviewed one-time job request after execution approval.
+# MAGIC Leave the execution counters empty during setup. Never type them manually.
+# MAGIC This can leave one synthetic CSV in the internal development volume.
 # MAGIC Never supply a token, workspace URL or storage path.
 
 # COMMAND ----------
@@ -12,9 +13,11 @@ import json
 import sys
 
 widgets = dbutils.widgets  # noqa: F821 - provided by Databricks
-widgets.dropdown("mode", "disabled", ["disabled", "upload"])
+widgets.dropdown("mode", "disabled", ["disabled", "guarded_upload"])
 widgets.text("catalog", "")
 widgets.text("expected_version", "")
+widgets.text("execution_count", "")
+widgets.text("repair_count", "")
 
 # COMMAND ----------
 
@@ -25,11 +28,14 @@ def diagnose() -> dict:
         if mode == "disabled":
             return {"status": "disabled"}
         if (
-            mode != "upload"
+            mode != "guarded_upload"
             or sys.version_info[:2] != (3, 12)
             or widgets.get("catalog") != "lakehouse_lab_dev"
         ):
             raise ValueError("Invalid diagnostic settings")
+        # Jobs resolves string parameters. Reject missing or literal references too.
+        if widgets.get("execution_count") != "1" or widgets.get("repair_count") != "0":
+            return {"status": "failed", "stage": "attempt"}
 
         from lakehouse_lab import __version__
         from lakehouse_lab.diagnostics.files_api_upload import check_upload
@@ -39,7 +45,7 @@ def diagnose() -> dict:
 
         from lakehouse_lab.diagnostics.files_api_runtime import run_in_workspace
 
-        return run_in_workspace(check_upload)
+        return run_in_workspace(check_upload, require_volume_owner=True)
     except Exception:
         return {"status": "failed", "stage": "setup"}
 
