@@ -13,6 +13,21 @@ uv run --locked pytest -q tests/unit/diagnostics/test_delta_state.py tests/integ
 
 The [integration tests](../../tests/integration/test_delta_experiment.py) simulate widgets and the Spark SQL interface. Each statement opens a fresh connection to the same temporary SQLite database. The adapter strips the catalog, schema and Delta provider, maps null-safe equality and string casts to SQLite syntax, and passes timestamps through as integer microseconds. It checks predicate behavior, including a mismatch in each individual guard. Spark parsing, parameter binding, timestamp conversion, Delta transactions and serverless persistence still need platform evidence.
 
+## Reproduce the local artifacts
+
+Use the source at `a11d443` and uv 0.13.15. Build in a dedicated directory because earlier experiments use the same wheel filename. The wheel stays outside Git.
+
+```bash
+uv sync --locked
+uv build --wheel --out-dir dist/delta-state
+wheel=dist/delta-state/lakehouse_lab-0.1.0-py3-none-any.whl
+sha256sum "$wheel" notebooks/diagnostics/03_delta_state.py
+uv run --offline --isolated --no-project --python 3.12 --with "$wheel" python -I -c \
+  'from lakehouse_lab.diagnostics.delta_experiment import run_delta_experiment'
+```
+
+Compare both digests against the [recorded values](../milestones/01-synthetic-data-generation.md#step-1523c--local-delta-artifacts). The final command checks that an isolated Python interpreter can import the installed diagnostic. The separate notebook validation used simulated widgets and SQL with a temporary SQLite database shared across processes. Keep the original probe digest for both recovery and replay.
+
 ## Scope and safeguards
 
 - Use a single writer. Each experiment owns one table in `lakehouse_lab_dev.metadata` named `generator_state_experiment_<uuid_hex>`. The suffix is the 32 lowercase hexadecimal digits of the experiment UUID. The source is `diag_<uuid_hex>`. A collision stops creation. There is no replacement or automatic deletion.

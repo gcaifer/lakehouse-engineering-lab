@@ -310,11 +310,32 @@ In the [offline tests](../../tests/integration/test_delta_experiment.py), the pr
 
 Locked sync, Ruff lint and formatting, and all 420 tests passed, including 31 new cases. The tests used SQLite and simulated the notebook environment. The production generator is unchanged. No wheel was built or uploaded for this step. No Databricks table was created. Spark SQL compatibility, managed recovery and resource consumption remain unverified.
 
+### Step 1.5.2.3c — Local Delta artifacts
+
+Two local builds from `a11d443` with uv 0.13.15 produced identical wheels. All 37 packaged Python files matched the committed source and the installed files byte for byte. All 42 wheel inventory entries passed verification. A clean Python 3.12.16 environment contained only `lakehouse-lab` 0.1.0. The [runbook](../runbooks/delta-state.md#reproduce-the-local-artifacts) gives the build and import checks.
+
+| Reviewed local artifact | SHA-256 |
+| --- | --- |
+| `dist/delta-state/lakehouse_lab-0.1.0-py3-none-any.whl` | `3f3246cf27fa921b2b46144ac3b9a4529e5676a9b92ed5e168b60b434e25ae4d` |
+| `notebooks/diagnostics/03_delta_state.py` | `4a2576610937430e78f358f87f853849eb175f3127b7cc362dfc9ead8f12b147` |
+
+Each notebook invocation used a fresh process, simulated widgets and a temporary SQLite database. The counts below cover notebook SQL calls only.
+
+| Invocation | Calls | Observed result |
+| --- | ---: | --- |
+| Disabled | 0 | No package import or database creation |
+| Probe | 14 | Version 3, revision 1, B pending |
+| Incorrect checkpoint | 1 | Rejected after one read, database bytes unchanged |
+| Recovery | 4 | One update to version 4, revision 2, no pending request |
+| Repeat recovery | 2 | Reads only, database bytes unchanged |
+
+Both completions retained the expected counts of 28 and 11 records. Locked sync, Ruff checks and all 420 tests passed. No artifacts were uploaded and no managed compute or storage was accessed.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.3c–f | Prepare and verify artifacts, run the Delta probe and recovery separately, then evaluate the results | Guarded writes, independent recovery, quota usage and zero additional cost |
+| 1.5.2.3d–f | Upload and verify the reviewed artifacts, run the Delta probe and recovery separately, then evaluate the results | Matching hashes, guarded writes, independent recovery, quota usage and zero additional cost |
 | Publication follow-up before selection | Evaluate a replacement for direct exclusive writes | Confirm availability and zero additional cost, then verify interrupted transfers, reader visibility and retries |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
