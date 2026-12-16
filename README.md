@@ -41,6 +41,10 @@ The [Databricks filesystem experiment](docs/experiments/0001-databricks-filesyst
 
 In the [exclusive publication experiment](docs/experiments/0002-managed-publication.md), a separate serverless execution verified a complete delivery on the managed volume. Closing a shortened file left incomplete bytes under its final name and blocked all three retries. Direct exclusive writes are unsuitable for this publication contract. The local generator continues to use hard links. See the [diagnostic runbook](docs/runbooks/managed-publication.md) for reproduction and interpretation.
 
+## Evaluate Delta source state
+
+The [Delta diagnostic](docs/runbooks/delta-state.md) exercises a guarded reservation and completion across two notebook runs. Offline tests use SQLite and simulated widgets to check stale writes, lost responses and repeat recovery. The notebook starts disabled. Managed Delta execution and quota measurements remain pending.
+
 ## Generate clean records in memory
 
 Sub-milestone 1.2 implements the Python API. After syncing dependencies, run this example from the repository root.

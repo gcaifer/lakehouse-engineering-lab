@@ -302,11 +302,19 @@ Both completed retries preserved local state. The next IDs were `TRL0003`, `PLT0
 
 These measurements describe JSON payloads only. Python guards validate the supplied snapshot. A later Delta write must enforce its own source, version and pending identity predicates and verify the result after reloading. Table creation, transaction behavior, cross-execution recovery and resource use remain untested.
 
+### Step 1.5.2.3b — Offline SQL and notebook checks
+
+The [SQL adapter](../../src/lakehouse_lab/diagnostics/delta_sql.py) targets one UUID-named development table per experiment. The [notebook](../../notebooks/diagnostics/03_delta_state.py) starts disabled. The [runbook](../runbooks/delta-state.md) describes the approval boundaries, SQL limits and checks DS-01 through DS-15.
+
+In the [offline tests](../../tests/integration/test_delta_experiment.py), the probe left request B pending at transition version 3 and revision 1. Recovery validated the original checkpoint, verified the temporary 11-record increment and advanced to version 4 and revision 2. A repeat recovery used only reads. An injected timeout before the update left B pending. A timeout after the update was resolved by reading the committed row. Neither case reissued the update automatically.
+
+Locked sync, Ruff lint and formatting, and all 420 tests passed, including 31 new cases. The tests used SQLite and simulated the notebook environment. The production generator is unchanged. No wheel was built or uploaded for this step. No Databricks table was created. Spark SQL compatibility, managed recovery and resource consumption remain unverified.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.3b–f | Implement the diagnostic SQL and notebook, then evaluate Delta state | Guarded writes, independent recovery, quota usage and zero additional cost |
+| 1.5.2.3c–f | Prepare and verify artifacts, run the Delta probe and recovery separately, then evaluate the results | Guarded writes, independent recovery, quota usage and zero additional cost |
 | Publication follow-up before selection | Evaluate a replacement for direct exclusive writes | Confirm availability and zero additional cost, then verify interrupted transfers, reader visibility and retries |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
