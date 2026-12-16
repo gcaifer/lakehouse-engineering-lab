@@ -58,7 +58,7 @@ Guard updates by source, expected transition version and pending identity or abs
 
 ### Recommended publication follow-up
 
-Investigate conditional single-request uploads first because they could preserve the current manifest paths and independent reader. The [API reference](https://docs.databricks.com/api/files/v3/upload-file) labels the endpoint generally available, while the [volume guide](https://docs.databricks.com/aws/en/volumes/files-api/) describes a workspace preview setting and warns about transfer charges. Confirm availability, approved authentication and zero additional cost for this Free Edition workspace before any trial. No Files API experiment or preview change has been approved.
+[Experiment 0004](../experiments/0004-files-api-publication.md) simulated conditional single-request uploads at the existing manifest paths. All three interruptions recovered when the receiver discarded partial requests. Both policies that retained prefixes blocked retries. The [API reference](https://docs.databricks.com/api/files/v3/upload-file) documents create-only requests. The [volume guide](https://docs.databricks.com/aws/en/volumes/files-api/) requires a regional hostname and warns about transfer charges. Confirm availability, supported authentication and zero additional cost for this Free Edition workspace before any managed trial. No live Files API experiment or preview change has been approved.
 
 If those conditions cannot be met, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
 
