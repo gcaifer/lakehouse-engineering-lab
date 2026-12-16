@@ -1,6 +1,6 @@
 # ADR 0007 — Portable generation and managed storage
 
-**Status — Proposed.** Step 1.5.2.2f rules out direct exclusive writes to final volume paths. The managed publisher remains undecided and the Delta state experiment is pending. [ADR 0003](0003-immutable-batch-publication.md), [ADR 0004](0004-persistent-source-state.md) and [ADR 0005](0005-generation-coordination-and-recovery.md) still govern local execution.
+**Status — Proposed.** Step 1.5.2.2f rules out direct exclusive writes to final volume paths. [Experiment 0003](../experiments/0003-delta-state.md) demonstrated single-writer Delta state recovery across serverless runs. The managed publisher remains undecided. [ADR 0003](0003-immutable-batch-publication.md), [ADR 0004](0004-persistent-source-state.md) and [ADR 0005](0005-generation-coordination-and-recovery.md) still govern local execution.
 
 ## Context
 
@@ -60,7 +60,7 @@ Guard updates by source, expected transition version and pending identity or abs
 
 Investigate conditional single-request uploads first because they could preserve the current manifest paths and independent reader. The [API reference](https://docs.databricks.com/api/files/v3/upload-file) labels the endpoint generally available, while the [volume guide](https://docs.databricks.com/aws/en/volumes/files-api/) describes a workspace preview setting and warns about transfer charges. Confirm availability, approved authentication and zero additional cost for this Free Edition workspace before any trial. No Files API experiment or preview change has been approved.
 
-If those conditions cannot be met, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly. The Delta state experiment can proceed independently of this publication choice.
+If those conditions cannot be met, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
 
 ## Acceptance conditions
 

@@ -282,11 +282,89 @@ No artifacts were uploaded and no managed storage was accessed in this increment
 
 Step 1.5.2.2 completed the evaluation of direct exclusive writes. The next experiment can evaluate Delta state independently. A replacement publication mechanism must still pass the recovery checks before selection.
 
+### Step 1.5.2.3a — Local model of Delta state transitions
+
+The [shared codec](../../src/lakehouse_lab/generation/state_codec.py) encodes and validates private state 2.0.0 and clean reference snapshots. [StateStore](../../src/lakehouse_lab/generation/state_store.py) still owns filesystem operations. The [experimental row](../../src/lakehouse_lab/diagnostics/delta_state.py) stores both documents as UTF-8 strings. Its `state_sha256` column covers the exact stored state bytes, including the embedded checksum. The embedded checksum covers the canonical document with that checksum field omitted.
+
+For this two-step lifecycle, the transition version equals twice the completed revision plus one when a reservation is pending. It counts logical changes to one source, independently of Delta table history. An identical pending retry returns the same row, including its UTC timestamp. The caller must reload after a stale version or an uncertain write. Completed replays still require the coordinator to verify the original delivery.
+
+The [compatibility test](../../tests/integration/test_delta_state_model.py) compares every state against the local store and SHA-256 values captured before extraction at `824268e`. The 1,470-byte reference snapshot stayed identical throughout. The initial delivery contained 28 records and the increment contained 11.
+
+| Event | Transition version | Revision | Pending | State JSON bytes |
+| --- | ---: | ---: | --- | ---: |
+| Initialize | 0 | 0 | None | 381 |
+| Reserve initial | 1 | 0 | A | 1,342 |
+| Complete initial | 2 | 1 | None | 891 |
+| Reserve increment | 3 | 1 | B | 1,857 |
+| Complete increment | 4 | 2 | None | 1,374 |
+
+Both completed retries preserved local state. The next IDs were `TRL0003`, `PLT000005` and `OBS000017`. Locked sync, Ruff lint and formatting, and all 389 tests passed, including 32 new cases. The tests cover missing or duplicate rows, conflicting reservations, mismatched inventories, stale versions and corrupt documents.
+
+These measurements describe JSON payloads only. Python guards validate the supplied snapshot. A later Delta write must enforce its own source, version and pending identity predicates and verify the result after reloading. Table creation, transaction behavior, cross-execution recovery and resource use remain untested.
+
+### Step 1.5.2.3b — Offline SQL and notebook checks
+
+The [SQL adapter](../../src/lakehouse_lab/diagnostics/delta_sql.py) targets one UUID-named development table per experiment. The [notebook](../../notebooks/diagnostics/03_delta_state.py) starts disabled. The [runbook](../runbooks/delta-state.md) describes the approval boundaries, SQL limits and checks DS-01 through DS-15.
+
+In the [offline tests](../../tests/integration/test_delta_experiment.py), the probe left request B pending at transition version 3 and revision 1. Recovery validated the original checkpoint, verified the temporary 11-record increment and advanced to version 4 and revision 2. A repeat recovery used only reads. An injected timeout before the update left B pending. A timeout after the update was resolved by reading the committed row. Neither case reissued the update automatically.
+
+Locked sync, Ruff lint and formatting, and all 420 tests passed, including 31 new cases. The tests used SQLite and simulated the notebook environment. The production generator is unchanged. No wheel was built or uploaded for this step. No Databricks table was created. Spark SQL compatibility, managed recovery and resource consumption remain unverified.
+
+### Step 1.5.2.3c — Local Delta artifacts
+
+Two local builds from `a11d443` with uv 0.13.15 produced identical wheels. All 37 packaged Python files matched the committed source and the installed files byte for byte. All 42 wheel inventory entries passed verification. A clean Python 3.12.16 environment contained only `lakehouse-lab` 0.1.0. The [runbook](../runbooks/delta-state.md#reproduce-the-local-artifacts) gives the build and import checks.
+
+| Reviewed local artifact | SHA-256 |
+| --- | --- |
+| `dist/delta-state/lakehouse_lab-0.1.0-py3-none-any.whl` | `3f3246cf27fa921b2b46144ac3b9a4529e5676a9b92ed5e168b60b434e25ae4d` |
+| `notebooks/diagnostics/03_delta_state.py` | `4a2576610937430e78f358f87f853849eb175f3127b7cc362dfc9ead8f12b147` |
+
+Each notebook invocation used a fresh process, simulated widgets and a temporary SQLite database. The counts below cover notebook SQL calls only.
+
+| Invocation | Calls | Observed result |
+| --- | ---: | --- |
+| Disabled | 0 | No package import or database creation |
+| Probe | 14 | Version 3, revision 1, B pending |
+| Incorrect checkpoint | 1 | Rejected after one read, database bytes unchanged |
+| Recovery | 4 | One update to version 4, revision 2, no pending request |
+| Repeat recovery | 2 | Reads only, database bytes unchanged |
+
+Both completions retained the expected counts of 28 and 11 records. Locked sync, Ruff checks and all 420 tests passed. No artifacts were uploaded and no managed compute or storage was accessed.
+
+### Step 1.5.2.3d — Workspace artifact verification
+
+Uploaded the reviewed artifacts to a new folder in the user's workspace home with overwrite disabled. The workspace identified the wheel as a file and the notebook as a Python notebook. The first wheel export rejected `RAW`. Exporting the same file with `AUTO` succeeded. The exported wheel (57,467 bytes) and notebook source (2,345 bytes) matched the local bytes and both SHA-256 values recorded in Step 1.5.2.3c.
+
+The notebook remained disabled. This step created no table, submitted no run and configured no job or schedule.
+
+### Step 1.5.2.3e — First serverless Delta probe
+
+Both remote hashes matched the reviewed artifacts before submission. One serverless notebook task in environment 6 completed on its first attempt in 63.832 seconds. The task passed DS-01 through DS-10 and DS-15. Unity Catalog metadata confirmed a managed Delta table with the expected ten column names, types and nullability.
+
+The probe verified the 28-record initial batch in temporary driver storage and completed A. Reissuing the stale version-zero update left the version-two row intact. The probe then reserved B and reloaded transition version 3, revision 1. The state and reference documents contained 1,887 and 1,485 UTF-8 bytes respectively. A separate local reconstruction matched the saved state digest and SQL operation sequence. The original checkpoint is retained privately for recovery.
+
+| SQL operation | Calls | Total client time (s) |
+| --- | ---: | ---: |
+| CREATE | 1 | 12.906 |
+| INSERT | 1 | 5.098 |
+| UPDATE | 4 | 13.399 |
+| SELECT | 8 | 8.529 |
+| Total | 14 | 39.932 |
+
+All 14 calls returned. The probe disregarded update acknowledgements and checked the stored results by reading them back. No actual timeout occurred. The stale update was sequential. The CLI did not report a remaining Free Edition compute balance. The timings measure elapsed time only.
+
+### Step 1.5.2.3f — Serverless recovery and evaluation
+
+A separate one-time run passed DS-11 through DS-15 on its first attempt in 26.034 seconds. The original checkpoint matched. Three reads and one conditional update took 5.992 seconds in total. Recovery completed B at version 4, revision 2, with no pending request. The first local export parser searched for DS-10, which belongs to the probe. Re-reading the same task export with DS-11 recovered the summary without another execution.
+
+The final digest matched a local reconstruction with one completion per request. It retained A's 28 records and B's 11 records. Next IDs were `TRL0003`, `PLT000005` and `OBS000017`. A local replay used only two reads. Locked sync, Ruff checks and all 420 tests passed.
+
+[Experiment 0003](../experiments/0003-delta-state.md) supports keeping Delta as a single-writer state candidate. The managed publisher still needs a separate evaluation. No cleanup ran.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
 | Publication follow-up before selection | Evaluate a replacement for direct exclusive writes | Confirm availability and zero additional cost, then verify interrupted transfers, reader visibility and retries |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |

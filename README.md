@@ -41,6 +41,10 @@ The [Databricks filesystem experiment](docs/experiments/0001-databricks-filesyst
 
 In the [exclusive publication experiment](docs/experiments/0002-managed-publication.md), a separate serverless execution verified a complete delivery on the managed volume. Closing a shortened file left incomplete bytes under its final name and blocked all three retries. Direct exclusive writes are unsuitable for this publication contract. The local generator continues to use hard links. See the [diagnostic runbook](docs/runbooks/managed-publication.md) for reproduction and interpretation.
 
+## Evaluate Delta source state
+
+The [Delta state experiment](docs/experiments/0003-delta-state.md) recovered a pending increment across two Databricks Free Edition runs. The second run verified the original checkpoint and completed the 11-record increment with one guarded update. The final state contains two completed requests and no pending work. These results cover a single writer and temporary driver deliveries. Managed file publication remains unresolved. See the [diagnostic runbook](docs/runbooks/delta-state.md) for the procedure.
+
 ## Generate clean records in memory
 
 Sub-milestone 1.2 implements the Python API. After syncing dependencies, run this example from the repository root.
@@ -211,6 +215,7 @@ Use one local writer and stable roots. Private state format 2.0.0 rejects older 
 
 - `src/lakehouse_lab/` contains the package and its `generation/` modules. `tests/unit/` covers packaging and generation.
 - The [local entry point](src/lakehouse_lab/generation/coordinator.py) supplies [StateStore](src/lakehouse_lab/generation/state_store.py) and [LocalBatchPublisher](src/lakehouse_lab/generation/local_storage.py) to the coordinator through two [storage protocols](src/lakehouse_lab/generation/storage.py).
+- The [experimental Delta row](src/lakehouse_lab/diagnostics/delta_state.py) shares the [JSON codec](src/lakehouse_lab/generation/state_codec.py) with local storage. Run `uv run --locked pytest -q tests/integration/test_delta_state_model.py` to compare two deliveries against the original state bytes without Spark.
 - `pyproject.toml` defines dependencies and quality rules. Keep `uv.lock` under version control.
 - [CI](.github/workflows/ci.yml) checks pull requests into main and pushes to main. It has no deployment step.
 - [Architecture](docs/architecture/overview.md) explains the planned data flow and [ADR 0001](docs/decisions/0001-modular-python-architecture.md) records the package boundary.
