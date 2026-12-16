@@ -1,6 +1,14 @@
 # Conditional Files API upload diagnostic
 
-**Phase A is local only.** [Notebook 05](../../notebooks/diagnostics/05_files_api_upload.py) defaults to `disabled`. Its [helper](../../src/lakehouse_lab/diagnostics/files_api_upload.py) tests whether duplicate and conflicting creates preserve the first file. The [earlier directory check](files-api-access.md) verified metadata access only. No upload has run on Databricks.
+[Notebook 05](../../notebooks/diagnostics/05_files_api_upload.py) defaults to `disabled`. Its [helper](../../src/lakehouse_lab/diagnostics/files_api_upload.py) tests whether duplicate and conflicting creates preserve the first file. The [earlier directory check](files-api-access.md) verified metadata access only. The [managed run](../milestones/01-synthetic-data-generation.md#phase-b--conditional-creation-denied) stopped at HTTP 403 on both task attempts. Only the simulation has completed the full sequence.
+
+## Hold further execution
+
+The submission specified `max_retries=0` and `retry_on_timeout=false`. It omitted the separate `disable_auto_optimization` task field. The [one-time submission reference](https://docs.databricks.com/api/jobs/v2/submit-run) describes failed runs as non-retrying. The [serverless guide](https://docs.databricks.com/aws/en/jobs/run-serverless-jobs) describes additional task attempts under auto-optimization. The returned metadata did not identify the cause of attempt 1.
+
+Before proposing another run, review how to enforce a single attempt, including `disable_auto_optimization=true`. Each attempt chooses a fresh filename and starts its own request budget. An idempotency token protects the submission from duplication but does not constrain attempts within that submission.
+
+The notebook records HTTP status codes without retaining error bodies. Review the effective execution identity and available permission evidence before changing the diagnostic. Do not infer a specific missing privilege, widen access or repeat the write based on HTTP 403 alone.
 
 ## Reproduce locally
 
@@ -31,7 +39,7 @@ Every [single-request PUT](https://docs.databricks.com/api/files/v3/upload-file)
 
 A complete check sends 414 bytes of PUT bodies and reads 414 bytes of expected CSV content. These figures exclude protocol overhead, error responses, metadata calls and authentication. They do not measure network billing.
 
-The helper opens at most six HTTPS connections to the Files API and never follows redirects or retries a request. Each socket timeout is at most 10 seconds. A 60-second budget is checked between operations, starting before fixture preparation and after workspace metadata lookup. An in-flight call can outlast the budget. Use a separate task timeout for an overall limit.
+Per attempt, the helper opens at most six HTTPS connections to the Files API and never follows redirects or retries a request. Each socket timeout is at most 10 seconds. A 60-second budget is checked between operations, starting before fixture preparation and after workspace metadata lookup. An in-flight call can outlast the budget. Use a separate task timeout for an overall limit.
 
 ## Before any managed run
 
@@ -42,7 +50,7 @@ The helper opens at most six HTTPS connections to the Files API and never follow
 
 ## Interpret the evidence
 
-Require a successful task, printed `status=passed`, `stage=verify_conflict`, all six expected entries in `http_statuses` and `verified_reads=3`. Keep the generated `experiment_id` private for locating the retained CSV. Disabled mode performs no test.
+Inspect every attempt for the task key and verify that only attempt 0 ran. Read the printed output from each task export. The notebook source also contains a literal setup failure. A result that reached the upload helper includes `experiment_id` and `http_statuses`. Require a successful task, printed `status=passed`, `stage=verify_conflict`, all six expected entries in `http_statuses` and `verified_reads=3`. Keep each generated `experiment_id` private. Disabled mode performs no test.
 
 On failure the notebook prints the stage and raises a generic error. Stop on an unexpected status, a redirect, a timeout or a digest mismatch. A lost response can leave a file behind. Each new invocation uses a fresh UUID, so repeating the task cannot establish what happened at the previous path. The check never deletes files. Review any inspection or cleanup separately.
 
