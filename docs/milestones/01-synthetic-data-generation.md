@@ -331,11 +331,40 @@ Each notebook invocation used a fresh process, simulated widgets and a temporary
 
 Both completions retained the expected counts of 28 and 11 records. Locked sync, Ruff checks and all 420 tests passed. No artifacts were uploaded and no managed compute or storage was accessed.
 
+### Step 1.5.2.3d — Workspace artifact verification
+
+Uploaded the reviewed artifacts to a new folder in the user's workspace home with overwrite disabled. The workspace identified the wheel as a file and the notebook as a Python notebook. The first wheel export rejected `RAW`. Exporting the same file with `AUTO` succeeded. The exported wheel (57,467 bytes) and notebook source (2,345 bytes) matched the local bytes and both SHA-256 values recorded in Step 1.5.2.3c.
+
+The notebook remained disabled. This step created no table, submitted no run and configured no job or schedule.
+
+### Step 1.5.2.3e — First serverless Delta probe
+
+Both remote hashes matched the reviewed artifacts before submission. One serverless notebook task in environment 6 completed on its first attempt in 63.832 seconds. The task passed DS-01 through DS-10 and DS-15. Unity Catalog metadata confirmed a managed Delta table with the expected ten column names, types and nullability.
+
+The probe verified the 28-record initial batch in temporary driver storage and completed A. Reissuing the stale version-zero update left the version-two row intact. The probe then reserved B and reloaded transition version 3, revision 1. The state and reference documents contained 1,887 and 1,485 UTF-8 bytes respectively. A separate local reconstruction matched the saved state digest and SQL operation sequence. The original checkpoint is retained privately for recovery.
+
+| SQL operation | Calls | Total client time (s) |
+| --- | ---: | ---: |
+| CREATE | 1 | 12.906 |
+| INSERT | 1 | 5.098 |
+| UPDATE | 4 | 13.399 |
+| SELECT | 8 | 8.529 |
+| Total | 14 | 39.932 |
+
+All 14 calls returned. The probe disregarded update acknowledgements and checked the stored results by reading them back. No actual timeout occurred. The stale update was sequential. The CLI did not report a remaining Free Edition compute balance. The timings measure elapsed time only.
+
+### Step 1.5.2.3f — Serverless recovery and evaluation
+
+A separate one-time run passed DS-11 through DS-15 on its first attempt in 26.034 seconds. The original checkpoint matched. Three reads and one conditional update took 5.992 seconds in total. Recovery completed B at version 4, revision 2, with no pending request. The first local export parser searched for DS-10, which belongs to the probe. Re-reading the same task export with DS-11 recovered the summary without another execution.
+
+The final digest matched a local reconstruction with one completion per request. It retained A's 28 records and B's 11 records. Next IDs were `TRL0003`, `PLT000005` and `OBS000017`. A local replay used only two reads. Locked sync, Ruff checks and all 420 tests passed.
+
+[Experiment 0003](../experiments/0003-delta-state.md) supports keeping Delta as a single-writer state candidate. The managed publisher still needs a separate evaluation. No cleanup ran.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.3d–f | Upload and verify the reviewed artifacts, run the Delta probe and recovery separately, then evaluate the results | Matching hashes, guarded writes, independent recovery, quota usage and zero additional cost |
 | Publication follow-up before selection | Evaluate a replacement for direct exclusive writes | Confirm availability and zero additional cost, then verify interrupted transfers, reader visibility and retries |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |

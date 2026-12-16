@@ -43,7 +43,7 @@ In the [exclusive publication experiment](docs/experiments/0002-managed-publicat
 
 ## Evaluate Delta source state
 
-The [Delta diagnostic](docs/runbooks/delta-state.md) exercises a guarded reservation and completion across two notebook runs. The [reviewed wheel and notebook](docs/milestones/01-synthetic-data-generation.md#step-1523c--local-delta-artifacts) passed offline checks in separate Python processes using SQLite and simulated widgets. The notebook starts disabled. Managed Delta execution and quota measurements remain pending.
+The [Delta state experiment](docs/experiments/0003-delta-state.md) recovered a pending increment across two Databricks Free Edition runs. The second run verified the original checkpoint and completed the 11-record increment with one guarded update. The final state contains two completed requests and no pending work. These results cover a single writer and temporary driver deliveries. Managed file publication remains unresolved. See the [diagnostic runbook](docs/runbooks/delta-state.md) for the procedure.
 
 ## Generate clean records in memory
 
