@@ -367,6 +367,19 @@ The final digest matched a local reconstruction with one completion per request.
 
 Locked sync, Ruff lint and formatting, and all 452 tests passed, including 32 new cases. The tests require the diagnostic to report unsafe receiver behavior accurately. The production publisher, delivery contract and Databricks workspace are unchanged.
 
+### Publication follow-up — Serverless directory check prepared locally
+
+The local OAuth session reached the existing internal volume through v3 and v2 directory metadata requests. The v3 check returned HTTP 200 without a redirect. The [disabled notebook](../../notebooks/diagnostics/04_files_api_access.py) tests the separate serverless authentication path. The [runbook](../runbooks/files-api-access.md) describes the fixed destination, scope and failure stages.
+
+Locked sync, Ruff lint and formatting, and all 497 tests passed, including 45 new cases. All 39 Python files in the local wheel matched their sources and all 44 wheel inventory entries were verified. A separate isolated check used the installed wheel and Databricks SDK 0.122.0 with simulated runtime credentials, token exchange, metastore calls and HTTPS. The package has no new runtime dependencies.
+
+| Reviewed local artifact | SHA-256 |
+| --- | --- |
+| `dist/files-api-access/lakehouse_lab-0.1.0-py3-none-any.whl` | `09a0f237d318b64ca07a4766785035a7563c7ca9cf514fddc7bdab30d5c32f6b` |
+| `notebooks/diagnostics/04_files_api_access.py` | `43b0e0e1827484501f98ec49247ec38474d6cf6218941ac9a5110505c5372d2f` |
+
+No artifact was uploaded and no managed task ran in this increment. Serverless OAuth, network routing, cost and actual interruption behavior remain unverified.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
