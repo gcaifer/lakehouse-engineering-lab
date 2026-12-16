@@ -4,7 +4,9 @@ The [notebook](../../notebooks/diagnostics/04_files_api_access.py) asks whether 
 
 ## Evidence so far
 
-The read-only workspace assessment confirmed that the Files API V3 setting was enabled and the local profile owned the development catalog, schema and diagnostic volume. From the local CLI session, the regional v3 directory check returned HTTP 200 without a redirect. The v2 metadata check also succeeded. Neither request tested serverless credentials.
+The read-only workspace assessment confirmed that the Files API v3 setting was enabled and the local profile owned the development catalog, schema and diagnostic volume. From the local CLI session, the regional v3 directory check returned HTTP 200 without a redirect. The v2 metadata check also succeeded.
+
+The [one-time serverless run](../milestones/01-synthetic-data-generation.md#publication-follow-up--serverless-directory-access-verified) independently verified runtime OAuth with the requested `files` scope and certificate-verified TLS. The regional directory request returned HTTP 200 without a redirect. The task succeeded on its first attempt.
 
 The [local publication experiment](../experiments/0004-files-api-publication.md) simulated interrupted writes. A successful metadata check cannot establish upload permissions, atomic publication, recovery behavior or cost. The [networking guide](https://docs.databricks.com/aws/en/security/network/serverless-network-security/cost-management) distinguishes same-region traffic from public-internet and cross-region egress. An endpoint's region alone does not establish the route.
 
@@ -28,9 +30,9 @@ The tests simulate widgets, SDK responses, TLS and HTTP. They need no Databricks
 3. Establish a certificate-verified TLS connection. Request only the `files` scope through the SDK's [runtime OAuth provider](https://github.com/databricks/databricks-sdk-py/blob/v0.122.0/databricks/sdk/credentials_provider.py#L186-L216). Require the same workspace host for both SDK configurations. Stop if exchange fails. Never copy the local profile or paste a token into the notebook.
 4. Send one [directory metadata request](https://docs.databricks.com/api/files/v3/get-directory-metadata) for `/Volumes/lakehouse_lab_dev/metadata/generator_internal/`. Require HTTP 200 without a `Location` header. The helper uses a 10-second socket timeout, follows no redirects and never retries the directory request. SDK metadata and OAuth calls are separate operations.
 
-## Future managed execution
+## Reproduce the managed check
 
-Upload and execution need separate approvals. Confirm that the proposed run is within [Free Edition limits](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations) and has zero additional cost before running it. Verify the uploaded bytes against the reviewed hashes. Use the reviewed wheel with a single CPU task in [serverless environment 6](https://docs.databricks.com/aws/en/release-notes/serverless/environment-version/six). Apply a task timeout and disable automatic retries. No Spark action, SQL warehouse, saved job or schedule is required.
+Upload and execution need separate approvals. Confirm that the proposed run is within [Free Edition limits](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations) and has zero additional cost before running it. Verify the uploaded bytes against the reviewed hashes. Use the reviewed wheel with a single CPU task in [serverless environment 6](https://docs.databricks.com/aws/en/release-notes/serverless/environment-version/six). Set the run and task timeouts to 300 seconds and disable automatic retries. No Spark action, SQL warehouse, saved job or schedule is required.
 
 | Widget | Value for an approved run |
 | --- | --- |
@@ -41,6 +43,8 @@ Upload and execution need separate approvals. Confirm that the proposed run is w
 For an interactive check, set widget behavior to **Do Nothing**, set mode last and run the final cell once. Return to `disabled` afterwards. For a one-time submission, pass the values as notebook parameters.
 
 ## Interpret the result
+
+Check both the task state and the printed JSON. Disabled mode can also finish successfully. An exported notebook may include the literal `{"status": "disabled"}` in its source. For a pass, require a successful task and one output with `status=passed`, `stage=head`, `http_status=200` and a numeric `duration_ms`.
 
 The notebook prints a short JSON result. A failure also raises a generic error so the task cannot silently report success. When available, `duration_ms` covers the regional check including TLS and OAuth, excluding the earlier metastore calls. Keep raw platform logs and all private identifiers outside Git.
 

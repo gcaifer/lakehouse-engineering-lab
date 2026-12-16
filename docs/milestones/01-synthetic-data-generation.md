@@ -380,11 +380,25 @@ Locked sync, Ruff lint and formatting, and all 497 tests passed, including 45 ne
 
 No artifact was uploaded and no managed task ran in this increment. Serverless OAuth, network routing, cost and actual interruption behavior remain unverified.
 
+### Publication follow-up — Directory check artifacts verified in the workspace
+
+The wheel and disabled Python notebook from `96aefcc` were imported into a fresh workspace folder with overwrite disabled. The exported wheel (62,229 bytes) and notebook source (3,367 bytes) matched the reviewed bytes and SHA-256 values above. All 39 Python files in the wheel matched the committed sources.
+
+This upload step used workspace storage only. No notebook ran, no volume files were accessed and no workspace settings changed.
+
+### Publication follow-up — Serverless directory access verified
+
+After separate approval, both exported artifacts matched the reviewed hashes again. One serverless environment 6 task ran with `mode=probe`, a 300-second timeout and zero retries. It succeeded on the first attempt in 23.608 seconds. The notebook still defaults to `disabled`.
+
+The [directory check](../runbooks/files-api-access.md) verified the workspace and metastore, established TLS and requested the `files` scope through runtime OAuth. The regional directory `HEAD` returned HTTP 200 without a redirect. The notebook measured 513 ms for TLS, OAuth and the request combined. The task export included the source's disabled return value. Filtering for the HTTP status and duration identified one result at stage `head` with status `passed`. No rerun was needed.
+
+The diagnostic accessed directory metadata only. It created no saved job or schedule and changed no settings. The network route, remaining compute quota and cost of transferring file contents were not measured. Upload permissions and interrupted writes remain untested.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Publication follow-up before selection | Establish feasibility of a managed trial or review the registry alternative | Confirm availability, authentication and zero additional cost before live tests of interrupted transfers, reader visibility and retries |
+| Publication follow-up before selection | Assess the cost of a managed upload trial or review the registry alternative | Establish a zero-additional-cost transfer route before requesting approval to test create-only writes, interruptions, reader visibility and retries |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |

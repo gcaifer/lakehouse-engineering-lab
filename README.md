@@ -41,7 +41,9 @@ The [Databricks filesystem experiment](docs/experiments/0001-databricks-filesyst
 
 In the [exclusive publication experiment](docs/experiments/0002-managed-publication.md), a separate serverless execution verified a complete delivery on the managed volume. Closing a shortened file left incomplete bytes under its final name and blocked all three retries. Direct exclusive writes are unsuitable for this publication contract. The local generator continues to use hard links. See the [diagnostic runbook](docs/runbooks/managed-publication.md) for reproduction and interpretation.
 
-The [offline Files API experiment](docs/experiments/0004-files-api-publication.md) compares three simulated receivers. All three interrupted uploads recovered when the receiver discarded partial bytes. Both policies that retained prefixes blocked every retry. The local OAuth session could read directory metadata through Files API v3. The [serverless directory check](docs/runbooks/files-api-access.md) is prepared and disabled. Managed upload behavior remains unverified.
+The [offline Files API experiment](docs/experiments/0004-files-api-publication.md) compares three simulated receivers. All three interrupted uploads recovered when the receiver discarded partial bytes. Both policies that retained prefixes blocked every retry.
+
+The local OAuth session and the [serverless directory check](docs/runbooks/files-api-access.md) both received HTTP 200 without a redirect from Files API v3. This confirms directory metadata access. Managed upload permissions, transfer costs and recovery after interrupted uploads remain unverified.
 
 ## Evaluate Delta source state
 
