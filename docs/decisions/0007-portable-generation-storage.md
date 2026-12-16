@@ -1,14 +1,16 @@
 # ADR 0007 — Portable generation and managed storage
 
-**Status — Proposed.** Step 1.5.1.3e.1 approves the direction for evaluation. Acceptance depends on the publication and Delta experiments below. [ADR 0003](0003-immutable-batch-publication.md), [ADR 0004](0004-persistent-source-state.md) and [ADR 0005](0005-generation-coordination-and-recovery.md) still govern local execution.
+**Status — Proposed.** Step 1.5.2.2f rules out direct exclusive writes to final volume paths. The managed publisher remains undecided and the Delta state experiment is pending. [ADR 0003](0003-immutable-batch-publication.md), [ADR 0004](0004-persistent-source-state.md) and [ADR 0005](0005-generation-coordination-and-recovery.md) still govern local execution.
 
 ## Context
 
 [Experiment 0001](../experiments/0001-databricks-filesystem-compatibility.md) found that the serverless driver passed every initial probe. The managed volume denied hard-link creation. This affects both the [publisher](../../src/lakehouse_lab/generation/publication.py), which installs staged inventories, final CSVs and control manifests, and the [state store](../../src/lakehouse_lab/generation/state_store.py), which installs the initial reference snapshot and state document. Replacing those paths with volume paths would break initialization even though later JSON replacements passed.
 
+[Experiment 0002](../experiments/0002-managed-publication.md) verified a completed delivery in a separate serverless execution. Closing an incomplete CSV or manifest left a prefix that blocked an exclusive retry. The reader even accepted one incomplete marker because only the trailing newline was absent. A saved reservation lets the driver regenerate exact bytes, but it cannot free an occupied final name.
+
 ## Proposed decision
 
-Keep one Python generator and one coordinator. Introduce two small interfaces where the [coordinator](../../src/lakehouse_lab/generation/coordinator.py) currently selects local infrastructure.
+Keep one Python generator and one [coordinator](../../src/lakehouse_lab/generation/coordinator.py). The local entry point already injects the repository and publisher through the [storage protocols](../../src/lakehouse_lab/generation/storage.py).
 
 | Responsibility | Local implementation | Proposed Databricks implementation |
 | --- | --- | --- |
@@ -47,15 +49,21 @@ Guard updates by source, expected transition version and pending identity or abs
 
 | Candidate | Trade-off and next decision |
 | --- | --- |
-| Python exclusive creation | Sequential duplicate rejection passed. Test interrupted writes, incomplete final names, retries and reader visibility for both CSVs and control files. |
-| Files API | [Version 2](https://docs.databricks.com/api/files/v2/upload-file) requires explicit `overwrite=false` for protection. [Version 3](https://docs.databricks.com/api/files/v3/upload-file) supports conditional single-request uploads. Check availability, authentication, failure semantics and [potential transfer charges](https://docs.databricks.com/aws/en/volumes/files-api/) before any use. |
+| Python exclusive creation at final names | Rejected for this design. Duplicate rejection and reuse of identical files passed. All three shortened files blocked a retry. |
+| Files API single-request upload | [Version 3](https://docs.databricks.com/api/files/v3/upload-file) supports `If-None-Match: *`. [Version 2](https://docs.databricks.com/api/files/v2/upload-file) requires explicit `overwrite=false` to prevent replacement. Neither condition alone proves how interrupted transfers appear to readers. |
 | Temporary file and move | [Databricks documents a copy followed by deletion](https://docs.databricks.com/aws/en/dev-tools/databricks-utils#mv). This cannot establish atomic installation. |
-| Delta readiness registry | Would change how consumers discover deliveries and require table access for file ingestion. Retain manifest discovery. |
+| Immutable attempt directories and a Delta readiness registry | A failed attempt could be abandoned under a unique name. Consumers would need table access and a committed pointer to the verified attempt. This changes CSV paths and discovery, requires orphan handling and needs a separate contract decision. |
 | Mutable JSON on a volume | Small and portable, but initialization requires a different primitive and replacement durability is unresolved. |
 | Immutable JSON snapshots | Avoid mutable replacement, but require safe creation, ordered transitions and selection of the latest complete state. Reconsider if Delta is infeasible. |
 
+### Recommended publication follow-up
+
+Investigate conditional single-request uploads first because they could preserve the current manifest paths and independent reader. The [API reference](https://docs.databricks.com/api/files/v3/upload-file) labels the endpoint generally available, while the [volume guide](https://docs.databricks.com/aws/en/volumes/files-api/) describes a workspace preview setting and warns about transfer charges. Confirm availability, approved authentication and zero additional cost for this Free Edition workspace before any trial. No Files API experiment or preview change has been approved.
+
+If those conditions cannot be met, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly. The Delta state experiment can proceed independently of this publication choice.
+
 ## Acceptance conditions
 
-- **Publication experiment.** Start with exclusive writes in isolated storage. Test duplicate and conflicting destinations, interruption during parts and marker writes, reader visibility, retries after lost responses and verification in another execution. Withhold adoption if a partial file can be mistaken for a complete delivery or recovery requires silently replacing immutable content.
+- **Publication experiment.** For a new candidate, repeat duplicate and conflicting writes, interrupted transfers of both parts and markers, reader visibility checks, lost-response retries and independent verification. After interruption, require either an absent destination that a retry can create or the exact complete content that a retry can verify and reuse. Reject a visible partial delivery or recovery that silently replaces immutable content.
 - **Delta experiment.** In a bounded Free Edition test, verify initialization, stale updates, duplicate detection, lost responses, cross-execution recovery and the cost of state operations. Require a zero-additional-cost path. Keep the single-writer constraint.
 - **Review.** Record the results and select or revise both implementations before accepting this ADR. Preserve the local regression suite, test both interfaces with injected failures and verify the integrated workflow before deploying a generator job.

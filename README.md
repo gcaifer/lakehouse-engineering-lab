@@ -35,9 +35,11 @@ Follow the [local generation runbook](docs/runbooks/local-generation.md) to init
 
 ## Evaluate filesystem compatibility
 
-The [Databricks experiment](docs/experiments/0001-databricks-filesystem-compatibility.md) passed all 40 driver probes. The managed volume passed 29, denied hard-link creation and skipped ten dependent probes. A second execution verified the saved fixture, report and state revision. Managed publication remains unverified.
+The [Databricks filesystem experiment](docs/experiments/0001-databricks-filesystem-compatibility.md) passed all 40 driver probes. The managed volume passed 29, denied hard-link creation and skipped ten dependent probes. A second execution verified the saved fixture, report and state revision.
 
 [Proposed ADR 0007](docs/decisions/0007-portable-generation-storage.md) keeps the local generator intact and evaluates driver staging, a managed volume publisher and Delta-backed source state. The [runbook](docs/runbooks/filesystem-compatibility.md) explains how to reproduce the local baseline.
+
+In the [exclusive publication experiment](docs/experiments/0002-managed-publication.md), a separate serverless execution verified a complete delivery on the managed volume. Closing a shortened file left incomplete bytes under its final name and blocked all three retries. Direct exclusive writes are unsuitable for this publication contract. The local generator continues to use hard links. See the [diagnostic runbook](docs/runbooks/managed-publication.md) for reproduction and interpretation.
 
 ## Generate clean records in memory
 

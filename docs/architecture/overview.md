@@ -27,7 +27,7 @@ See [the local publication decision](../decisions/0003-immutable-batch-publicati
 
 The development catalog, metadata schema and internal diagnostic volume exist. The [filesystem experiment](../experiments/0001-databricks-filesystem-compatibility.md) supports driver-local staging. The managed volume denied the hard link used to install both new state documents and published files.
 
-The [coordinator](../../src/lakehouse_lab/generation/coordinator.py) uses two [storage interfaces](../../src/lakehouse_lab/generation/storage.py). The local entry point supplies a JSON state store and a hard-link publisher. The dashed paths show the proposed Databricks integration. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains open pending managed publication and Delta experiments.
+The [coordinator](../../src/lakehouse_lab/generation/coordinator.py) uses two [storage interfaces](../../src/lakehouse_lab/generation/storage.py). The local entry point supplies a JSON state store and a hard-link publisher. The dashed paths show the proposed Databricks integration. The [exclusive publication experiment](../experiments/0002-managed-publication.md) verified the complete volume delivery across runs but found that interrupted writes blocked retries. [ADR 0007](../decisions/0007-portable-generation-storage.md) leaves the managed publisher open pending a safer alternative. Delta state still needs validation.
 
 ```mermaid
 flowchart TD
