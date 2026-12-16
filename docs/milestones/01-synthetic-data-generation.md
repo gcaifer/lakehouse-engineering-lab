@@ -441,13 +441,41 @@ In an offline replay of the denial, the first attempt sent one conditional PUT a
 | `notebooks/diagnostics/05_files_api_upload.py` | `c4985c4a6af0a416ca350e33d7c239954b26ebd69ba1b209a1648f841bb46fdb` |
 | `notebooks/diagnostics/04_files_api_access.py` | `7744979a4d4b8dd95dd238d90fdec4e3d1a912d09bee27e4955072ed1396316b` |
 
-No Phase B.1 artifacts were uploaded. The managed behavior of the counters, retry controls and identity check remains unverified. The original HTTP 403 remains unresolved.
+Phase B.1 ended before artifact upload. The original HTTP 403 remained unresolved.
+
+### Phase B.2 — Guarded v3 execution
+
+The wheel and disabled notebook 05 from `d7558cd` were imported into a fresh workspace directory with overwrite disabled. Both exports matched the Phase B.1 SHA-256 values and original bytes again before submission. The personal Free Edition workspace used its managed storage. Remaining quota and the actual network route were unavailable.
+
+The one-time serverless submission requested environment 6, 300-second limits, zero retries and disabled auto-optimization. Databricks recorded one attempt, zero repairs and a failed run lasting 24.928 seconds. The notebook accepted the execution counters and confirmed that the active runtime user owned the managed volume. The first conditional PUT returned HTTP 403 at `create` with category `permission_denied`. The helper measured 233 ms and verified zero reads. There was no duplicate or conflicting PUT. A single attempt cannot establish why the previous run had two.
+
+### Phase B.3 — Read-only investigation
+
+The local profile's Files API v2 HEAD requests found the parent directory and returned file not found for the exact synthetic target. No cleanup ran. The same profile owned the catalog, schema and volume. The catalog had a read-write binding for this workspace and Files API v3 was enabled. The effective-grants lookup returned no separate user grants. [Ownership](https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges) already confers privileges on each owned object.
+
+The requested [`files` scope](https://docs.databricks.com/api/workspace/scopes) covers uploads and metadata. The owner check uses the runtime SDK before the separate OAuth exchange. The effective rights of the exchanged token and the specific denying policy remain unknown. The [Free Edition limitations](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations) do not identify a blanket upload prohibition. No grants, scopes or workspace settings changed.
+
+### Phase B.4 — Local v2 diagnostic
+
+The [guarded v2 mode](../runbooks/files-api-upload.md#what-the-check-does) uses the runtime workspace origin and sends `overwrite=false` on every PUT. Its submission requires a dedicated v2 artifact folder. The notebook keeps the same owner, counter, timeout and OAuth checks. There is no automatic fallback between API versions.
+
+Simulated storage accepted the first PUT, rejected the duplicate and conflicting payloads, and returned the original 138 bytes on all three reads. An ambiguous HTTP 409 stopped the sequence. A replay after a simulated 403 stopped before a second write. A separate simulated socket check verified the six encoded HTTP requests and response handling.
+
+Locked sync, Ruff lint and formatting and all 667 tests passed. The 215 focused tests passed against a temporary wheel installation. All 42 packaged Python sources and 47 wheel inventory entries were verified.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| `dist/files-api-v2-guarded-upload/lakehouse_lab-0.1.0-py3-none-any.whl` | `79acfebef7f9fe5ca8152ae1137212e6991cc5a0639220880ccd47acf360a062` |
+| `notebooks/diagnostics/05_files_api_upload.py` | `27a5e448555c992fcd0524c730d289031648846c13a7079180ee07083253e174` |
+| `notebooks/diagnostics/04_files_api_access.py` | `7744979a4d4b8dd95dd238d90fdec4e3d1a912d09bee27e4955072ed1396316b` |
+
+No Phase B.4 artifact was uploaded or executed on Databricks. The v2 conflict response, preservation of the original bytes and interruption behavior remain unverified on managed storage.
 
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Phase B | Evaluate the guarded diagnostic on managed compute | Confirm zero additional cost and obtain separate upload and execution approvals. Check the attempt count, identity match and HTTP evidence before considering interruption tests. |
+| Phase B | Evaluate the guarded v2 diagnostic on managed compute | Confirm zero additional cost and obtain separate upload and execution approvals. Check the attempt count, identity match, conflict evidence and all three readbacks before considering interruption tests. |
 | Phases C–D | Evaluate interrupted transfers, reader visibility and recovery | Verify CSVs and manifests independently across executions. Reject visible prefixes and blocked retries. |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |

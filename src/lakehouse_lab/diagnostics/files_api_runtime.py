@@ -6,6 +6,17 @@ from collections.abc import Callable
 INTERNAL_VOLUME = "lakehouse_lab_dev.metadata.generator_internal"
 
 
+def workspace_host(url: str) -> str:
+    """Accept only an HTTPS AWS workspace origin from the runtime SDK."""
+    match = re.fullmatch(
+        r"https://([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloud\.databricks\.com)/?",
+        url,
+    )
+    if not match:
+        raise ValueError("Invalid AWS workspace origin")
+    return match[1]
+
+
 def regional_host(workspace_id: int, region: str) -> str:
     """Derive the storage endpoint exclusively from AWS workspace metadata."""
     if (
@@ -30,7 +41,10 @@ def bearer_header(authorize: Callable[[], str]) -> str:
 
 
 def run_in_workspace(
-    check: Callable[..., dict], *, require_volume_owner: bool = False
+    check: Callable[..., dict],
+    *,
+    require_volume_owner: bool = False,
+    use_workspace_host: bool = False,
 ) -> dict:
     """Call a fixed diagnostic with runtime metadata and deferred files OAuth."""
     stage = "runtime"
@@ -42,11 +56,9 @@ def run_in_workspace(
             http_timeout_seconds=10, retry_timeout_seconds=10, debug_headers=False
         )
         client = WorkspaceClient(config=Config(auth_type="runtime", **options))
-        if client.config.auth_type != "runtime" or not re.fullmatch(
-            r"https://[a-z0-9][a-z0-9-]{0,62}\.cloud\.databricks\.com/?",
-            client.config.host,
-        ):
+        if client.config.auth_type != "runtime":
             raise ValueError("Expected AWS notebook authentication")
+        workspace_host(client.config.host)
 
         stage = "metadata"
         assignment = client.metastores.current()
@@ -58,6 +70,8 @@ def run_in_workspace(
         ):
             raise ValueError("Unexpected workspace metadata")
 
+        if use_workspace_host and not require_volume_owner:
+            raise ValueError("Workspace upload requires owner validation")
         if require_volume_owner:
             stage = "identity"
             user = client.current_user.me()
@@ -88,11 +102,15 @@ def run_in_workspace(
             return scoped.authenticate()["Authorization"]
 
         stage = "metadata"
-        result = check(
-            workspace_id=assignment.workspace_id,
-            region=summary.region,
-            authorize=authorize,
-        )
+        if use_workspace_host:
+            regional_host(assignment.workspace_id, summary.region)
+            result = check(workspace_url=client.config.host, authorize=authorize)
+        else:
+            result = check(
+                workspace_id=assignment.workspace_id,
+                region=summary.region,
+                authorize=authorize,
+            )
         if require_volume_owner:
             result["owner_match"] = True
         return result

@@ -11,12 +11,15 @@ from time import monotonic
 from uuid import UUID, uuid4
 
 from .files_api import _staged_bytes
-from .files_api_runtime import INTERNAL_VOLUME, bearer_header, regional_host
+from .files_api_runtime import (
+    INTERNAL_VOLUME,
+    bearer_header,
+    regional_host,
+    workspace_host,
+)
 from .filesystem import _prepare_fixture
 
-_PREFIX = (
-    f"/api/3.0/fs/files/Volumes/{INTERNAL_VOLUME.replace('.', '/')}/files-api-upload-"
-)
+_VOLUME = f"/Volumes/{INTERNAL_VOLUME.replace('.', '/')}"
 _SIZE = 138
 _ERROR_LIMIT = 4096
 _ERROR_CATEGORIES = {
@@ -27,6 +30,8 @@ _ERROR_CATEGORIES = {
     "INSUFFICIENT_SCOPE": "insufficient_scope",
     "INVALID_TOKEN": "invalid_token",
     "INVALID_PARAMETER_VALUE": "invalid_parameter",
+    "ALREADY_EXISTS": "already_exists",
+    "FILE_ALREADY_EXISTS": "already_exists",
     "RESOURCE_ALREADY_EXISTS": "already_exists",
     "RESOURCE_DOES_NOT_EXIST": "not_found",
     "REQUEST_LIMIT_EXCEEDED": "rate_limited",
@@ -88,10 +93,26 @@ def _verify(response: HTTPResponse, digest: str) -> None:
 def check_upload(
     *, workspace_id: int, region: str, authorize: Callable[[], str]
 ) -> dict:
+    """Use the v3 regional endpoint with a create-only precondition."""
+    return _check_upload(regional_host(workspace_id, region), authorize, v2=False)
+
+
+def check_upload_v2(*, workspace_url: str, authorize: Callable[[], str]) -> dict:
+    """Use the runtime workspace origin and disable overwrite on every v2 PUT."""
+    return _check_upload(workspace_host(workspace_url), authorize, v2=True)
+
+
+def _check_upload(host: str, authorize: Callable[[], str], *, v2: bool) -> dict:
     """Try one create, one duplicate and one conflict. Never retry or delete."""
-    host = regional_host(workspace_id, region)
     key = uuid4()
-    path = f"{_PREFIX}{key}.csv"
+    if v2:
+        path = f"/api/2.0/fs/files{_VOLUME}/files-api-v2-upload-{key}.csv"
+        put_path = f"{path}?overwrite=false"
+        created, occupied = 204, 409
+    else:
+        path = f"/api/3.0/fs/files{_VOLUME}/files-api-upload-{key}.csv"
+        put_path = path
+        created, occupied = 200, 412
     start = monotonic()
     deadline = start + 60
     statuses: dict[str, int] = {}
@@ -125,15 +146,19 @@ def check_upload(
             if body is not None:
                 headers.update(
                     {
-                        "If-None-Match": "*",
                         "Content-Length": str(len(body)),
                         "Content-Type": "application/octet-stream",
                     }
                 )
+                if not v2:
+                    headers["If-None-Match"] = "*"
             else:
                 headers["Cache-Control"] = "no-cache"
             remaining()
-            conn.request("GET" if body is None else "PUT", path, body, headers)
+            if body is None:
+                conn.request("GET", path, None, headers)
+            else:
+                conn.request("PUT", put_path, body, headers)
             with conn.getresponse() as response:
                 code = response.status
                 if type(code) is not int or not 100 <= code <= 599:
@@ -146,6 +171,13 @@ def check_upload(
                         remaining()
                         error_category = _error_category(response)
                     raise ValueError("Unexpected response")
+                # A generic 409 can also mean an unrelated concurrency conflict.
+                if v2 and code == 409:
+                    remaining()
+                    category = _error_category(response)
+                    if category != "already_exists":
+                        error_category = category
+                        raise ValueError("Unconfirmed file conflict")
                 if body is None:
                     remaining()
                     _verify(response, digest)
@@ -156,9 +188,9 @@ def check_upload(
         stage = "tls"
         context = ssl.create_default_context()
         for name, body, expected in (
-            ("create", original, 200),
-            ("duplicate", original, 412),
-            ("conflict", conflict, 412),
+            ("create", original, created),
+            ("duplicate", original, occupied),
+            ("conflict", conflict, occupied),
         ):
             exchange(name, expected, body)
             exchange(f"verify_{name}", 200)
@@ -169,6 +201,7 @@ def check_upload(
     else:
         status = "passed"
     return {
+        "api_version": "v2" if v2 else "v3",
         "status": status,
         "stage": stage,
         "experiment_id": str(key),

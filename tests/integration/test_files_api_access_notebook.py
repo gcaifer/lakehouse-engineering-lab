@@ -24,6 +24,11 @@ PARAMS = dict(mode="probe", catalog="lakehouse_lab_dev", expected_version=__vers
 FIRST = PARAMS | dict(mode="guarded_upload", execution_count="1", repair_count="0")
 
 
+@pytest.fixture(params=["guarded_upload", "guarded_upload_v2"])
+def first(request):
+    return FIRST | {"mode": request.param}
+
+
 def run(notebook=NOTEBOOK, **values):
     widgets = Mock()
     widgets.dropdown.side_effect = lambda name, default, choices: values.setdefault(
@@ -207,9 +212,9 @@ def test_denied_request_fails_the_notebook(sdk, capsys):
         {"expected_version": "old"},
     ],
 )
-def test_upload_setup_stops_before_sdk(sdk, capsys, values):
+def test_upload_setup_stops_before_sdk(sdk, capsys, values, first):
     with pytest.raises(RuntimeError, match="upload check stopped"):
-        run(UPLOAD, **(FIRST | values))
+        run(UPLOAD, **(first | values))
     assert json.loads(capsys.readouterr().out) == {"status": "failed", "stage": "setup"}
     sdk.config.assert_not_called()
     upload.HTTPSConnection.assert_not_called()
@@ -233,9 +238,9 @@ def test_upload_setup_stops_before_sdk(sdk, capsys, values):
     ]
     + [{"repair_count": val} for val in ("", "1", "00", "{{job.repair_count}}", 0)],
 )
-def test_invalid_or_repeated_attempt_never_reaches_sdk(sdk, capsys, values):
+def test_invalid_or_repeated_attempt_never_reaches_sdk(sdk, capsys, values, first):
     with pytest.raises(RuntimeError, match="upload check stopped"):
-        run(UPLOAD, **(FIRST | values))
+        run(UPLOAD, **(first | values))
     assert json.loads(capsys.readouterr().out) == {
         "status": "failed",
         "stage": "attempt",
@@ -258,7 +263,7 @@ def test_invalid_or_repeated_attempt_never_reaches_sdk(sdk, capsys, values):
         "missing_owner",
     ],
 )
-def test_upload_requires_active_owner_of_exact_volume(sdk, capsys, fault):
+def test_upload_requires_active_owner_of_exact_volume(sdk, capsys, fault, first):
     user = sdk.client.current_user.me.return_value
     volume = sdk.client.volumes.read.return_value
     if fault == "mismatch":
@@ -278,7 +283,7 @@ def test_upload_requires_active_owner_of_exact_volume(sdk, capsys, fault):
     else:
         volume.owner = None
     with pytest.raises(RuntimeError, match="upload check stopped") as exc:
-        run(UPLOAD, **FIRST)
+        run(UPLOAD, **first)
     assert exc.value.__context__ is None
     expected = {"status": "failed", "stage": "identity"}
     if fault == "mismatch":
@@ -289,13 +294,23 @@ def test_upload_requires_active_owner_of_exact_volume(sdk, capsys, fault):
     upload.HTTPSConnection.assert_not_called()
 
 
-def test_upload_notebook_with_simulated_storage(sdk, capsys):
+def test_upload_notebook_with_simulated_storage(sdk, capsys, first):
+    v2 = first["mode"] == "guarded_upload_v2"
     stored = None
 
     def request(method, path, body, headers):
         nonlocal stored
-        if method == "PUT" and headers["If-None-Match"] == "*":
-            sdk.response.status = 412 if stored else 200
+        if method == "PUT":
+            if v2:
+                assert path.endswith("?overwrite=false")
+                sdk.response.status = 409 if stored else 204
+                sdk.response.getheader.side_effect = {
+                    "Content-Type": "application/json"
+                }.get
+                sdk.response.read.return_value = b'{"error_code":"ALREADY_EXISTS"}'
+            else:
+                assert headers["If-None-Match"] == "*"
+                sdk.response.status = 412 if stored else 200
             if stored is None:
                 stored = body
         elif method == "GET":
@@ -308,9 +323,10 @@ def test_upload_notebook_with_simulated_storage(sdk, capsys):
             pytest.fail("Unexpected operation")
 
     sdk.conn.request.side_effect = request
-    run(UPLOAD, **FIRST)
+    run(UPLOAD, **first)
     captured = capsys.readouterr()
     report = json.loads(captured.out)
+    assert report["api_version"] == ("v2" if v2 else "v3")
     assert report["status"] == "passed" and report["verified_reads"] == 3
     assert report["owner_match"] is True and report["error_category"] is None
     sdk.client.current_user.me.assert_called_once_with()
@@ -318,6 +334,12 @@ def test_upload_notebook_with_simulated_storage(sdk, capsys):
         name="lakehouse_lab_dev.metadata.generator_internal"
     )
     assert len(stored) == 138 and sdk.conn.request.call_count == 6
+    host = (
+        "fixture.cloud.databricks.com"
+        if v2
+        else "17.storage.us-east-1.cloud.databricks.com"
+    )
+    assert all(c.args == (host,) for c in upload.HTTPSConnection.call_args_list)
     assert sdk.config.call_args.kwargs["scopes"] == ["files"]
     sdk.scoped.authenticate.assert_called_once_with()
     access.HTTPSConnection.assert_not_called()
@@ -326,31 +348,51 @@ def test_upload_notebook_with_simulated_storage(sdk, capsys):
         assert value not in captured.out
 
 
-@pytest.mark.parametrize("stage", ["metadata", "oauth", "create"])
-def test_upload_failure_marks_task_failed_and_sanitizes_output(sdk, capsys, stage):
-    if stage == "metadata":
+@pytest.mark.parametrize(
+    "fault,stage",
+    [
+        ("metastore", "metadata"),
+        ("region", "metadata"),
+        ("scope", "oauth"),
+        ("host", "oauth"),
+        ("timeout", "create"),
+    ],
+)
+def test_upload_failure_marks_task_failed_and_sanitizes_output(
+    sdk, capsys, fault, stage, first
+):
+    if fault == "metastore":
         sdk.client.metastores.summary.return_value.metastore_id = "different"
-    elif stage == "oauth":
+    elif fault == "region":
+        sdk.client.metastores.summary.return_value.region = "invalid"
+    elif fault == "scope":
         sdk.scoped.get_scopes.return_value = ["all-apis"]
+    elif fault == "host":
+        sdk.scoped.host = "https://other.cloud.databricks.com"
     else:
         sdk.conn.getresponse.side_effect = TimeoutError("private details")
     with pytest.raises(RuntimeError, match="upload check stopped") as error:
-        run(UPLOAD, **FIRST)
+        run(UPLOAD, **first)
     assert error.value.__context__ is None
     captured = capsys.readouterr()
     assert not captured.err and "private" not in captured.out
     result = json.loads(captured.out)
     assert result["status"] == "failed" and result["stage"] == stage
     assert sdk.conn.request.call_count == (1 if stage == "create" else 0)
+    if stage != "create":
+        sdk.scoped.authenticate.assert_not_called()
 
 
-def test_guarded_submission_denied_then_replayed(sdk, capsys):
+@pytest.mark.parametrize("version", ["v2", "v3"])
+def test_guarded_submission_denied_then_replayed(sdk, capsys, version):
+    prefix = "files-api-v2" if version == "v2" else "files-api"
     request = build_upload_submission(
         artifact_directory=(
             "/Users/test/lakehouse-engineering-lab/diagnostics/"
-            "files-api-guarded-upload-abcdef0"
+            f"{prefix}-guarded-upload-abcdef0"
         ),
         submission_id=uuid4(),
+        api_version=version,
     )
     (task,) = request["tasks"]
     params = task["notebook_task"]["base_parameters"]
@@ -368,6 +410,7 @@ def test_guarded_submission_denied_then_replayed(sdk, capsys):
         assert "private" not in captured.out and not captured.err
         report = json.loads(captured.out)
         if count == "1":
+            assert report["api_version"] == version
             assert report["owner_match"] is True
             assert report["stage"] == "create" and report["verified_reads"] == 0
             assert report["http_statuses"] == {"create": 403}
