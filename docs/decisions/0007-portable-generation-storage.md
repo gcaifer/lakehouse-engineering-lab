@@ -58,9 +58,9 @@ Guard updates by source, expected transition version and pending identity or abs
 
 ### Recommended publication follow-up
 
-[Experiment 0004](../experiments/0004-files-api-publication.md) simulated conditional single-request uploads at the existing manifest paths. All three interruptions recovered when the receiver discarded partial requests. Both policies that retained prefixes blocked retries. The [API reference](https://docs.databricks.com/api/files/v3/upload-file) documents create-only requests. The [volume guide](https://docs.databricks.com/aws/en/volumes/files-api/) requires a regional hostname and warns about transfer charges. Confirm availability, supported authentication and zero additional cost for this Free Edition workspace before any managed trial. No live Files API experiment or preview change has been approved.
+[Experiment 0004](../experiments/0004-files-api-publication.md) simulated conditional single-request uploads at the existing manifest paths. All three interruptions recovered when the receiver discarded partial requests. Both policies that retained prefixes blocked retries. The [API reference](https://docs.databricks.com/api/files/v3/upload-file) documents create-only requests. The [volume guide](https://docs.databricks.com/aws/en/volumes/files-api/) requires a regional hostname and warns about transfer charges.
 
-If those conditions cannot be met, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
+The [read-only assessment](../runbooks/files-api-access.md) confirmed v3 directory metadata access from both the local OAuth session and a serverless task using runtime OAuth. Neither check tested write permissions or transferred file contents. Establish a zero-additional-cost route before seeking separate approval for a managed upload trial. If that cannot be established, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
 
 ## Acceptance conditions
 

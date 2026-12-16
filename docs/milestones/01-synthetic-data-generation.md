@@ -367,11 +367,38 @@ The final digest matched a local reconstruction with one completion per request.
 
 Locked sync, Ruff lint and formatting, and all 452 tests passed, including 32 new cases. The tests require the diagnostic to report unsafe receiver behavior accurately. The production publisher, delivery contract and Databricks workspace are unchanged.
 
+### Publication follow-up — Serverless directory check prepared locally
+
+The local OAuth session reached the existing internal volume through v3 and v2 directory metadata requests. The v3 check returned HTTP 200 without a redirect. The [disabled notebook](../../notebooks/diagnostics/04_files_api_access.py) tests the separate serverless authentication path. The [runbook](../runbooks/files-api-access.md) describes the fixed destination, scope and failure stages.
+
+Locked sync, Ruff lint and formatting, and all 497 tests passed, including 45 new cases. All 39 Python files in the local wheel matched their sources and all 44 wheel inventory entries were verified. A separate isolated check used the installed wheel and Databricks SDK 0.122.0 with simulated runtime credentials, token exchange, metastore calls and HTTPS. The package has no new runtime dependencies.
+
+| Reviewed local artifact | SHA-256 |
+| --- | --- |
+| `dist/files-api-access/lakehouse_lab-0.1.0-py3-none-any.whl` | `09a0f237d318b64ca07a4766785035a7563c7ca9cf514fddc7bdab30d5c32f6b` |
+| `notebooks/diagnostics/04_files_api_access.py` | `43b0e0e1827484501f98ec49247ec38474d6cf6218941ac9a5110505c5372d2f` |
+
+No artifact was uploaded and no managed task ran in this increment. Serverless OAuth, network routing, cost and actual interruption behavior remain unverified.
+
+### Publication follow-up — Directory check artifacts verified in the workspace
+
+The wheel and disabled Python notebook from `96aefcc` were imported into a fresh workspace folder with overwrite disabled. The exported wheel (62,229 bytes) and notebook source (3,367 bytes) matched the reviewed bytes and SHA-256 values above. All 39 Python files in the wheel matched the committed sources.
+
+This upload step used workspace storage only. No notebook ran, no volume files were accessed and no workspace settings changed.
+
+### Publication follow-up — Serverless directory access verified
+
+After separate approval, both exported artifacts matched the reviewed hashes again. One serverless environment 6 task ran with `mode=probe`, a 300-second timeout and zero retries. It succeeded on the first attempt in 23.608 seconds. The notebook still defaults to `disabled`.
+
+The [directory check](../runbooks/files-api-access.md) verified the workspace and metastore, established TLS and requested the `files` scope through runtime OAuth. The regional directory `HEAD` returned HTTP 200 without a redirect. The notebook measured 513 ms for TLS, OAuth and the request combined. The task export included the source's disabled return value. Filtering for the HTTP status and duration identified one result at stage `head` with status `passed`. No rerun was needed.
+
+The diagnostic accessed directory metadata only. It created no saved job or schedule and changed no settings. The network route, remaining compute quota and cost of transferring file contents were not measured. Upload permissions and interrupted writes remain untested.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Publication follow-up before selection | Establish feasibility of a managed trial or review the registry alternative | Confirm availability, authentication and zero additional cost before live tests of interrupted transfers, reader visibility and retries |
+| Publication follow-up before selection | Assess the cost of a managed upload trial or review the registry alternative | Establish a zero-additional-cost transfer route before requesting approval to test create-only writes, interruptions, reader visibility and retries |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |
