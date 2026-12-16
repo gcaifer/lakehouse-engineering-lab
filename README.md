@@ -43,9 +43,7 @@ In the [exclusive publication experiment](docs/experiments/0002-managed-publicat
 
 The [offline Files API experiment](docs/experiments/0004-files-api-publication.md) compares three simulated receivers. All three interrupted uploads recovered when the receiver discarded partial bytes. Both policies that retained prefixes blocked every retry.
 
-The local OAuth session and the [serverless directory check](docs/runbooks/files-api-access.md) both received HTTP 200 without a redirect from Files API v3. This confirms directory metadata access. Managed upload permissions, transfer costs and recovery after interrupted uploads remain unverified.
-
-The [conditional upload diagnostic](docs/runbooks/files-api-upload.md) is disabled by default and has been tested locally with simulated responses. It attempts to create one synthetic CSV, repeat the same write and submit different content at the same path. After each attempt it checks that the original SHA-256 still matches. No live upload has run.
+The local OAuth session and the [serverless directory check](docs/runbooks/files-api-access.md) both received HTTP 200 without a redirect from Files API v3. The [conditional upload diagnostic](docs/runbooks/files-api-upload.md) failed at the first write with HTTP 403. Databricks reported two task attempts for one submission. Neither target was found afterward. Duplicate rejection, content verification and recovery on the managed endpoint remain untested.
 
 ## Evaluate Delta source state
 

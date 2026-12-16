@@ -408,11 +408,30 @@ Locked sync, Ruff lint and formatting and all 547 tests passed, including 50 new
 | `notebooks/diagnostics/05_files_api_upload.py` | `11779623771e87273133bca2324dbeac4e373664aba4a1e659c4400cb037c0a6` |
 | `notebooks/diagnostics/04_files_api_access.py` | `7744979a4d4b8dd95dd238d90fdec4e3d1a912d09bee27e4955072ed1396316b` |
 
+### Phase B — Workspace artifacts verified
+
+The development profile owned the catalog, schema and internal managed volume. The isolated catalog had a read-write binding for this workspace. Files API v3 was enabled. These checks establish the expected privileges. They do not demonstrate a successful conditional write.
+
+The wheel and disabled notebook 05 from `73ffc40` were imported into a fresh workspace folder with overwrite disabled. The folder contained exactly those two objects. The exported wheel (65,258 bytes) and Python source (1,925 bytes) matched the original files byte for byte and matched the Phase A SHA-256 values above. No task ran, no volume file was written and no settings changed.
+
+### Phase B — Conditional creation denied
+
+The owner reconfirmed personal Free Edition. The storage metadata placed the volume under the catalog path in the same bucket as the workspace catalog. The network route and remaining quota were unavailable. Before execution both artifact exports matched the reviewed hashes again.
+
+One serverless environment 6 submission requested one task, a 300-second timeout, `max_retries=0` and `retry_on_timeout=false`. The run failed after 51.062 seconds. Databricks returned two attempts for the same task key. Each started the notebook with a different synthetic UUID. No second submission was made.
+
+| Attempt | Notebook duration | First conditional PUT | Verified reads | Subsequent file metadata check |
+| --- | ---: | --- | ---: | --- |
+| 0 | 253 ms | HTTP 403 | 0 | File not found |
+| 1 | 299 ms | HTTP 403 | 0 | File not found |
+
+Each exported result stopped at `create`. Neither attempted a GET, duplicate PUT or conflicting PUT. Follow-up Files API v2 HEAD requests from the local profile found the parent directory and neither exact filename. No cleanup ran. A 403 alone cannot identify the denying policy. The [runbook](../runbooks/files-api-upload.md) records the separate serverless retry control and the limits of the evidence.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Phase B | Validate conditional writes in the internal volume | Confirm zero additional cost before separate upload and execution approvals. Require the expected HTTP statuses and all three digest checks. If cost cannot be established, review the registry alternative. |
+| Phase B | Investigate the first-write denial and unexpected second attempt | Review execution identity, scoped authorization and retry controls before proposing any further execution. Require a zero-additional-cost path or review the registry alternative. |
 | Phases C–D | Evaluate interrupted transfers, reader visibility and recovery | Verify CSVs and manifests independently across executions. Reject visible prefixes and blocked retries. |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
