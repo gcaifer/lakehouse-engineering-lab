@@ -13,7 +13,9 @@ import json
 import sys
 
 widgets = dbutils.widgets  # noqa: F821 - provided by Databricks
-widgets.dropdown("mode", "disabled", ["disabled", "guarded_upload"])
+widgets.dropdown(
+    "mode", "disabled", ["disabled", "guarded_upload", "guarded_upload_v2"]
+)
 widgets.text("catalog", "")
 widgets.text("expected_version", "")
 widgets.text("execution_count", "")
@@ -28,7 +30,7 @@ def diagnose() -> dict:
         if mode == "disabled":
             return {"status": "disabled"}
         if (
-            mode != "guarded_upload"
+            mode not in ("guarded_upload", "guarded_upload_v2")
             or sys.version_info[:2] != (3, 12)
             or widgets.get("catalog") != "lakehouse_lab_dev"
         ):
@@ -38,13 +40,20 @@ def diagnose() -> dict:
             return {"status": "failed", "stage": "attempt"}
 
         from lakehouse_lab import __version__
-        from lakehouse_lab.diagnostics.files_api_upload import check_upload
 
         if widgets.get("expected_version") != __version__:
             raise ValueError("Unexpected diagnostic wheel")
 
         from lakehouse_lab.diagnostics.files_api_runtime import run_in_workspace
+        from lakehouse_lab.diagnostics.files_api_upload import (
+            check_upload,
+            check_upload_v2,
+        )
 
+        if mode == "guarded_upload_v2":
+            return run_in_workspace(
+                check_upload_v2, require_volume_owner=True, use_workspace_host=True
+            )
         return run_in_workspace(check_upload, require_volume_owner=True)
     except Exception:
         return {"status": "failed", "stage": "setup"}
@@ -53,7 +62,8 @@ def diagnose() -> dict:
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC Expect 200, 412 and 412 for three create-only PUTs. A fresh GET after
+# MAGIC Expect v2 PUTs to return 204, then two 409 already-exists errors.
+# MAGIC For v3 expect 200, 412 and 412. A fresh GET after
 # MAGIC each must match the original bytes. Do not rerun after an ambiguous
 # MAGIC result. Keep automatic retries off and return the mode to disabled.
 

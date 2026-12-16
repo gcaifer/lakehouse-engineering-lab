@@ -37,8 +37,133 @@ def probe(fake):
     )
 
 
+@pytest.fixture
+def v2(transport):
+    transport.responses[0].status = 204
+    for i in (2, 4):
+        response = transport.responses[i]
+        response.status = 409
+        response.getheader.side_effect = {"Content-Type": "application/json"}.get
+        response.read.side_effect = None
+        response.read.return_value = b'{"error_code":"RESOURCE_ALREADY_EXISTS"}'
+    return transport
+
+
+def probe_v2(fake):
+    return upload.check_upload_v2(
+        workspace_url="https://fixture.cloud.databricks.com/", authorize=fake.authorize
+    )
+
+
+def test_v2_explicit_no_overwrite_on_every_put_and_clean_get_paths(v2):
+    report = probe_v2(v2)
+    assert report["status"] == "passed" and report["api_version"] == "v2"
+    assert report["stage"] == "verify_conflict" and report["verified_reads"] == 3
+    assert report["error_category"] is None
+    assert report["http_statuses"] == {
+        "create": 204,
+        "verify_create": 200,
+        "duplicate": 409,
+        "verify_duplicate": 200,
+        "conflict": 409,
+        "verify_conflict": 200,
+    }
+    key = UUID(report["experiment_id"])
+    assert key.version == 4
+    path = (
+        "/api/2.0/fs/files/Volumes/lakehouse_lab_dev/metadata/generator_internal/"
+        f"files-api-v2-upload-{key}.csv"
+    )
+    v2.authorize.assert_called_once_with()
+    assert v2.connect.call_count == 6
+    bodies = []
+    for i, conn in enumerate(v2.connections):
+        args, options = v2.connect.call_args_list[i]
+        assert args == ("fixture.cloud.databricks.com",)
+        assert options["context"].check_hostname
+        assert options["context"].verify_mode == ssl.CERT_REQUIRED
+        assert 0 < options["timeout"] <= 10
+        conn.close.assert_called_once_with()
+        conn.request.assert_called_once()
+        method, target, body, headers = conn.request.call_args.args
+        assert headers["Authorization"] == "Bearer synthetic"
+        assert "If-None-Match" not in headers
+        if i % 2:
+            assert method == "GET" and target == path and body is None
+            assert headers["Cache-Control"] == "no-cache"
+            v2.responses[i].read.assert_called_once_with(139)
+        else:
+            assert method == "PUT" and target == path + "?overwrite=false"
+            assert headers["Content-Length"] == "138" and len(body) == 138
+            assert headers["Content-Type"] == "application/octet-stream"
+            bodies.append(body)
+    assert bodies[0] == bodies[1] != bodies[2]
+    assert str(key).encode() in bodies[0]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://fixture.cloud.databricks.com",
+        "https://private.invalid",
+        "https://fixture.cloud.databricks.com.private.invalid",
+        "https://fixture.cloud.databricks.com:443",
+        "https://user@fixture.cloud.databricks.com",
+        "https://fixture.cloud.databricks.com/path",
+        "https://fixture.cloud.databricks.com/?overwrite=true",
+        "https://17.storage.us-east-1.cloud.databricks.com",
+    ],
+)
+def test_v2_rejects_untrusted_workspace_origin_before_tls(v2, url):
+    with pytest.raises(ValueError, match="origin"):
+        upload.check_upload_v2(workspace_url=url, authorize=v2.authorize)
+    v2.connect.assert_not_called()
+    v2.authorize.assert_not_called()
+
+
+@pytest.mark.parametrize("index", [2, 4])
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"",
+        b'{"error_code":"ABORTED","message":"private"}',
+        b'{"error_code":"PERMISSION_DENIED"}',
+        b'{"message":"ALREADY_EXISTS"}',
+        b'{"error_code":"ALREADY_EXISTS"}' + b" " * 4096,
+    ],
+)
+def test_v2_ambiguous_conflict_cannot_pass(v2, index, body):
+    v2.responses[index].read.return_value = body
+    report = probe_v2(v2)
+    assert report["status"] == "failed" and report["verified_reads"] == index // 2
+    assert report["error_category"] in ("permission_denied", "unclassified")
+    assert "private" not in json.dumps(report)
+    v2.responses[index].read.assert_called_once_with(4097)
+    assert v2.connect.call_count == index + 1
+
+
+@pytest.mark.parametrize(
+    "index,code",
+    [(0, 200), (0, 409), (0, 307), (2, 204), (2, 412), (4, 204), (5, 206)],
+)
+def test_v2_stops_on_unexpected_status_without_fallback(v2, index, code):
+    v2.responses[index].status = code
+    report = probe_v2(v2)
+    assert report["status"] == "failed" and report["verified_reads"] == index // 2
+    assert v2.connect.call_count == index + 1
+
+
+@pytest.mark.parametrize("index", [1, 3, 5])
+def test_v2_rejects_same_length_corruption_on_each_read(v2, index):
+    v2.responses[index].read.side_effect = lambda size: b"x" * 138
+    report = probe_v2(v2)
+    assert report["status"] == "failed" and report["verified_reads"] == index // 2
+    assert v2.connect.call_count == index + 1
+
+
 def test_one_random_target_three_conditional_writes_and_fresh_reads(transport):
     result = probe(transport)
+    assert result["api_version"] == "v3"
     assert result["status"] == "passed"
     assert result["verified_reads"] == 3
     assert result["http_statuses"] == {

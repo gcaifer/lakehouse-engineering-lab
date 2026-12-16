@@ -43,9 +43,9 @@ In the [exclusive publication experiment](docs/experiments/0002-managed-publicat
 
 The [offline Files API experiment](docs/experiments/0004-files-api-publication.md) compares three simulated receivers. All three interrupted uploads recovered when the receiver discarded partial bytes. Both policies that retained prefixes blocked every retry.
 
-The local OAuth session and the [serverless directory check](docs/runbooks/files-api-access.md) both received HTTP 200 without a redirect from Files API v3. The [conditional upload diagnostic](docs/runbooks/files-api-upload.md) failed at the first write with HTTP 403. Databricks reported two task attempts for one submission. Neither target was found afterward. Duplicate rejection, content verification and recovery on the managed endpoint remain untested.
+The local OAuth session and the [serverless directory check](docs/runbooks/files-api-access.md) both received HTTP 200 from Files API v3. The first upload submission had two attempts. The [guarded v3 run](docs/milestones/01-synthetic-data-generation.md#phase-b2--guarded-v3-execution) had one attempt and confirmed that the active runtime user owned the volume. All three initial writes returned HTTP 403. Follow-up metadata checks found none of the target files. The denying policy remains unknown.
 
-The [Phase B.1 safeguards](docs/runbooks/files-api-upload.md#local-safeguards) have passed offline tests. The new request disables serverless auto-optimization. Notebook 05 checks the execution counters and volume owner before writing and reports only predefined error categories. The updated notebook has not run on Databricks.
+The [v2 upload diagnostic](docs/runbooks/files-api-upload.md) sets `overwrite=false` on every PUT. Offline tests verified that the original CSV survived both a duplicate and a conflicting create in simulated storage. Notebook 05 defaults to disabled. The v2 upload has not run on Databricks. Interrupted transfers and recovery remain open questions.
 
 ## Evaluate Delta source state
 
