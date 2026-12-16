@@ -45,6 +45,8 @@ The [offline Files API experiment](docs/experiments/0004-files-api-publication.m
 
 The local OAuth session and the [serverless directory check](docs/runbooks/files-api-access.md) both received HTTP 200 without a redirect from Files API v3. This confirms directory metadata access. Managed upload permissions, transfer costs and recovery after interrupted uploads remain unverified.
 
+The [conditional upload diagnostic](docs/runbooks/files-api-upload.md) is disabled by default and has been tested locally with simulated responses. It attempts to create one synthetic CSV, repeat the same write and submit different content at the same path. After each attempt it checks that the original SHA-256 still matches. No live upload has run.
+
 ## Evaluate Delta source state
 
 The [Delta state experiment](docs/experiments/0003-delta-state.md) recovered a pending increment across two Databricks Free Edition runs. The second run verified the original checkpoint and completed the 11-record increment with one guarded update. The final state contains two completed requests and no pending work. These results cover a single writer and temporary driver deliveries. Managed file publication remains unresolved. See the [diagnostic runbook](docs/runbooks/delta-state.md) for the procedure.

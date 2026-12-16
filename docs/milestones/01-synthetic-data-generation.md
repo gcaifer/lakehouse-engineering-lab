@@ -394,11 +394,26 @@ The [directory check](../runbooks/files-api-access.md) verified the workspace an
 
 The diagnostic accessed directory metadata only. It created no saved job or schedule and changed no settings. The network route, remaining compute quota and cost of transferring file contents were not measured. Upload permissions and interrupted writes remain untested.
 
+### Phase A — Local conditional upload diagnostic
+
+The [new notebook](../../notebooks/diagnostics/05_files_api_upload.py) starts disabled. The [upload check](../../src/lakehouse_lab/diagnostics/files_api_upload.py) uses one synthetic crop CSV from the existing fixture. Simulated storage accepted the first create-only request and rejected both the duplicate and the different payload. Three independent HTTP responses returned the original 138 bytes. The [runbook](../runbooks/files-api-upload.md) specifies the target, budget, expected evidence and stop conditions.
+
+Notebook 04 retains its single directory check. Both notebooks now use the same runtime OAuth and workspace validation code. The previous managed run used the earlier artifacts. No Phase A artifact was uploaded and no managed task ran.
+
+Locked sync, Ruff lint and formatting and all 547 tests passed, including 50 new cases. All 41 packaged Python files matched their sources and all 46 wheel inventory entries were checked. The 95 focused tests also passed against a temporary installation of the wheel. A separate offline check exercised Python's HTTP request encoding and response parsing with simulated sockets.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| `dist/files-api-upload/lakehouse_lab-0.1.0-py3-none-any.whl` | `ef7f77b12a4cab5899e8cc909c54834b84a66eb6dba5cd020c8749bdfaa999b6` |
+| `notebooks/diagnostics/05_files_api_upload.py` | `11779623771e87273133bca2324dbeac4e373664aba4a1e659c4400cb037c0a6` |
+| `notebooks/diagnostics/04_files_api_access.py` | `7744979a4d4b8dd95dd238d90fdec4e3d1a912d09bee27e4955072ed1396316b` |
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Publication follow-up before selection | Assess the cost of a managed upload trial or review the registry alternative | Establish a zero-additional-cost transfer route before requesting approval to test create-only writes, interruptions, reader visibility and retries |
+| Phase B | Validate conditional writes in the internal volume | Confirm zero additional cost before separate upload and execution approvals. Require the expected HTTP statuses and all three digest checks. If cost cannot be established, review the registry alternative. |
+| Phases C–D | Evaluate interrupted transfers, reader visibility and recovery | Verify CSVs and manifests independently across executions. Reject visible prefixes and blocked retries. |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |
