@@ -427,11 +427,27 @@ One serverless environment 6 submission requested one task, a 300-second timeout
 
 Each exported result stopped at `create`. Neither attempted a GET, duplicate PUT or conflicting PUT. Follow-up Files API v2 HEAD requests from the local profile found the parent directory and neither exact filename. No cleanup ran. A 403 alone cannot identify the denying policy. The [runbook](../runbooks/files-api-upload.md) records the separate serverless retry control and the limits of the evidence.
 
+### Phase B.1 — Local upload safeguards
+
+The two submissions for directory access and conditional creation had the same creator. Only the original run appeared in the upload repair history. The existing records did not establish the runtime identity, denial reason or cause of the second attempt.
+
+The [one-time request builder](../../src/lakehouse_lab/diagnostics/files_api_submission.py) disables retries and serverless auto-optimization. The [updated notebook](../../notebooks/diagnostics/05_files_api_upload.py) accepts only the first execution of an unrepaired job and checks the active runtime user against the owner of the internal managed volume. Unexpected HTTP errors produce a predefined category or `unclassified`. The [runbook](../runbooks/files-api-upload.md#local-safeguards) explains the checks and their limits.
+
+In an offline replay of the denial, the first attempt sent one conditional PUT and the second stopped before SDK initialization. A loopback server received the exact request from Databricks CLI 1.31.0 using synthetic credentials. The locked sync, Ruff checks and all 599 tests passed, including 52 new cases. All 147 focused tests passed against the installed wheel. All 42 Python sources and 47 wheel inventory entries were verified.
+
+| Local artifact | SHA-256 |
+| --- | --- |
+| `dist/files-api-guarded-upload/lakehouse_lab-0.1.0-py3-none-any.whl` | `9ea9dd4581445fdd00f56efe079beb5c7c31f1935f54146922ec194882accdfd` |
+| `notebooks/diagnostics/05_files_api_upload.py` | `c4985c4a6af0a416ca350e33d7c239954b26ebd69ba1b209a1648f841bb46fdb` |
+| `notebooks/diagnostics/04_files_api_access.py` | `7744979a4d4b8dd95dd238d90fdec4e3d1a912d09bee27e4955072ed1396316b` |
+
+No Phase B.1 artifacts were uploaded. The managed behavior of the counters, retry controls and identity check remains unverified. The original HTTP 403 remains unresolved.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Phase B | Investigate the first-write denial and unexpected second attempt | Review execution identity, scoped authorization and retry controls before proposing any further execution. Require a zero-additional-cost path or review the registry alternative. |
+| Phase B | Evaluate the guarded diagnostic on managed compute | Confirm zero additional cost and obtain separate upload and execution approvals. Check the attempt count, identity match and HTTP evidence before considering interruption tests. |
 | Phases C–D | Evaluate interrupted transfers, reader visibility and recovery | Verify CSVs and manifests independently across executions. Reject visible prefixes and blocked retries. |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |

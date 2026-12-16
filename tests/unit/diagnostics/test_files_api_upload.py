@@ -219,3 +219,82 @@ def test_expired_budget_after_first_read_stops_subsequent_writes(
     assert result["status"] == "failed" and result["stage"] == "budget"
     assert transport.connect.call_count == 2
     transport.connections[1].close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "body,expected",
+    [
+        (
+            b'{"error_code":"PERMISSION_DENIED","message":"private"}',
+            "permission_denied",
+        ),
+        (
+            b'{"error":"insufficient_scope","error_description":"private"}',
+            "insufficient_scope",
+        ),
+        (b'{"error_code":"NETWORK_ACCESS_DENIED"}', "network_access_denied"),
+        (b'{"message":"PERMISSION_DENIED private"}', "unclassified"),
+        (b'{"error_code":"private","error":"invalid_token"}', "unclassified"),
+        (b'{"error_code":"PERMISSION_DENIED private"}', "unclassified"),
+        (b'{"error_code":{"reason":"private"}}', "unclassified"),
+        (b'["private"]', "unclassified"),
+        (b'{"error_code":"private"', "unclassified"),
+        (b"\xffprivate", "unclassified"),
+        (b'{"error_code":"PERMISSION_DENIED"}' + b" " * 4096, "unclassified"),
+    ],
+)
+def test_only_fixed_error_labels_leave_the_probe(transport, body, expected):
+    response = transport.responses[0]
+    response.status = 403
+    response.getheader.side_effect = {
+        "Content-Type": "application/json; charset=utf-8",
+        "WWW-Authenticate": "Bearer private",
+    }.get
+    response.read.side_effect = lambda size: body[:size]
+    result = probe(transport)
+    assert result["status"] == "failed" and result["stage"] == "create"
+    assert result["error_category"] == expected
+    assert result["http_statuses"] == {"create": 403}
+    assert "private" not in json.dumps(result)
+    response.read.assert_called_once_with(4097)
+    assert transport.connect.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Content-Type": "text/html"},
+        {"Content-Type": "text/plain"},
+        {"Content-Type": "application/json", "Content-Length": "4097"},
+        {"Content-Type": "application/json", "Content-Length": "-1"},
+        {"Content-Type": "application/json", "Content-Length": "invalid"},
+    ],
+)
+def test_non_json_and_invalid_error_lengths_are_not_read(transport, headers):
+    response = transport.responses[0]
+    response.status = 403
+    response.getheader.side_effect = headers.get
+    result = probe(transport)
+    assert result["status"] == "failed" and result["error_category"] == "unclassified"
+    response.read.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_error_body_failure_preserves_http_evidence(transport, failure):
+    response = transport.responses[1]
+    response.status = 401
+    response.getheader.side_effect = {
+        "Content-Type": "application/problem+json",
+        "Content-Length": "65",
+    }.get
+    if failure:
+        response.read.side_effect = TimeoutError("private timeout")
+    else:
+        response.read.side_effect = None
+        response.read.return_value = b'{"error":"invalid_token"}'
+    result = probe(transport)
+    assert result["status"] == "failed" and result["stage"] == "verify_create"
+    assert result["http_statuses"] == {"create": 200, "verify_create": 401}
+    assert result["error_category"] == "unclassified"
+    assert transport.connect.call_count == 2
+    assert "private" not in json.dumps(result)
