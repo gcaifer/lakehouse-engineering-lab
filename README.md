@@ -211,6 +211,7 @@ Use one local writer and stable roots. Private state format 2.0.0 rejects older 
 
 - `src/lakehouse_lab/` contains the package and its `generation/` modules. `tests/unit/` covers packaging and generation.
 - The [local entry point](src/lakehouse_lab/generation/coordinator.py) supplies [StateStore](src/lakehouse_lab/generation/state_store.py) and [LocalBatchPublisher](src/lakehouse_lab/generation/local_storage.py) to the coordinator through two [storage protocols](src/lakehouse_lab/generation/storage.py).
+- The [experimental Delta row](src/lakehouse_lab/diagnostics/delta_state.py) shares the [JSON codec](src/lakehouse_lab/generation/state_codec.py) with local storage. Run `uv run --locked pytest -q tests/integration/test_delta_state_model.py` to compare two deliveries against the original state bytes without Spark.
 - `pyproject.toml` defines dependencies and quality rules. Keep `uv.lock` under version control.
 - [CI](.github/workflows/ci.yml) checks pull requests into main and pushes to main. It has no deployment step.
 - [Architecture](docs/architecture/overview.md) explains the planned data flow and [ADR 0001](docs/decisions/0001-modular-python-architecture.md) records the package boundary.

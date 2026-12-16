@@ -282,11 +282,31 @@ No artifacts were uploaded and no managed storage was accessed in this increment
 
 Step 1.5.2.2 completed the evaluation of direct exclusive writes. The next experiment can evaluate Delta state independently. A replacement publication mechanism must still pass the recovery checks before selection.
 
+### Step 1.5.2.3a — Local model of Delta state transitions
+
+The [shared codec](../../src/lakehouse_lab/generation/state_codec.py) encodes and validates private state 2.0.0 and clean reference snapshots. [StateStore](../../src/lakehouse_lab/generation/state_store.py) still owns filesystem operations. The [experimental row](../../src/lakehouse_lab/diagnostics/delta_state.py) stores both documents as UTF-8 strings. Its `state_sha256` column covers the exact stored state bytes, including the embedded checksum. The embedded checksum covers the canonical document with that checksum field omitted.
+
+For this two-step lifecycle, the transition version equals twice the completed revision plus one when a reservation is pending. It counts logical changes to one source, independently of Delta table history. An identical pending retry returns the same row, including its UTC timestamp. The caller must reload after a stale version or an uncertain write. Completed replays still require the coordinator to verify the original delivery.
+
+The [compatibility test](../../tests/integration/test_delta_state_model.py) compares every state against the local store and SHA-256 values captured before extraction at `824268e`. The 1,470-byte reference snapshot stayed identical throughout. The initial delivery contained 28 records and the increment contained 11.
+
+| Event | Transition version | Revision | Pending | State JSON bytes |
+| --- | ---: | ---: | --- | ---: |
+| Initialize | 0 | 0 | None | 381 |
+| Reserve initial | 1 | 0 | A | 1,342 |
+| Complete initial | 2 | 1 | None | 891 |
+| Reserve increment | 3 | 1 | B | 1,857 |
+| Complete increment | 4 | 2 | None | 1,374 |
+
+Both completed retries preserved local state. The next IDs were `TRL0003`, `PLT000005` and `OBS000017`. Locked sync, Ruff lint and formatting, and all 389 tests passed, including 32 new cases. The tests cover missing or duplicate rows, conflicting reservations, mismatched inventories, stale versions and corrupt documents.
+
+These measurements describe JSON payloads only. Python guards validate the supplied snapshot. A later Delta write must enforce its own source, version and pending identity predicates and verify the result after reloading. Table creation, transaction behavior, cross-execution recovery and resource use remain untested.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
+| 1.5.2.3b–f | Implement the diagnostic SQL and notebook, then evaluate Delta state | Guarded writes, independent recovery, quota usage and zero additional cost |
 | Publication follow-up before selection | Evaluate a replacement for direct exclusive writes | Confirm availability and zero additional cost, then verify interrupted transfers, reader visibility and retries |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
