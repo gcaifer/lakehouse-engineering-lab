@@ -66,7 +66,7 @@ def _read(path: Path) -> bytes:
     return payload
 
 
-def _directory(root: Path, storage: Storage, key: UUID) -> Path:
+def _validate_root(root: Path, storage: Storage, key: UUID) -> None:
     if not isinstance(key, UUID) or not root.is_absolute() or ".." in root.parts:
         raise ValueError("Expected an absolute root and experiment UUID")
     if storage == "unity_catalog_volume":
@@ -82,6 +82,10 @@ def _directory(root: Path, storage: Storage, key: UUID) -> Path:
         raise ValueError("Expected isolated local storage")
     if not root.is_dir() or any(p.is_symlink() for p in (root, *root.parents)):
         raise ValueError("Missing or redirected diagnostic root")
+
+
+def _directory(root: Path, storage: Storage, key: UUID) -> Path:
+    _validate_root(root, storage, key)
     return checked_path(root, f"{_BASE}/{key}")
 
 
@@ -285,6 +289,23 @@ def _state(s: Suite, root: Path) -> None:
     s.check("ST-08", "repeat_replace", lambda: replace(b'{"revision":3}'), "ST-05")
 
 
+def _prepare_fixture(tmp: str, key: UUID) -> PreparedBatch:
+    config = GenerationConfig(
+        trials=1,
+        genotypes_per_trial=1,
+        replications=1,
+        crops=1,
+        locations=1,
+        seasons=1,
+        genotypes_per_crop=1,
+        source_system="diagnostic",
+        batch_id=key,
+        generated_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    staged = serialize_dataset(to_source_records(generate_dataset(config)), tmp)
+    return prepare_batch(staged)
+
+
 def _publication(s: Suite, root: Path, key: UUID) -> str | None:
     """Seed a partial installation with the real publisher's install primitive."""
     out = root / "publication"
@@ -295,20 +316,7 @@ def _publication(s: Suite, root: Path, key: UUID) -> str | None:
         def first() -> bool:
             nonlocal prepared
             tmp = stack.enter_context(TemporaryDirectory())
-            config = GenerationConfig(
-                trials=1,
-                genotypes_per_trial=1,
-                replications=1,
-                crops=1,
-                locations=1,
-                seasons=1,
-                genotypes_per_crop=1,
-                source_system="diagnostic",
-                batch_id=key,
-                generated_at=datetime(2026, 1, 1, tzinfo=UTC),
-            )
-            staged = serialize_dataset(to_source_records(generate_dataset(config)), tmp)
-            prepared = prepare_batch(staged)
+            prepared = _prepare_fixture(tmp, key)
             entry = prepared.manifest.files[0]
             part = prepared.batch_directory / entry.entity / Path(entry.path).name
             _install(out / entry.path, part, entry.sha256)

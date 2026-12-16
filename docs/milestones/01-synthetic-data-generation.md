@@ -254,11 +254,17 @@ Two more cases returned an inconsistent source identity from the verifier during
 
 Locked dependency sync, Ruff linting and formatting, and all 318 tests passed. An isolated Python 3.12 installation of the wheel reproduced the [six-call example](../../README.md#run-and-retry-three-local-deliveries) exactly. A separate CLI run published, retried and independently verified an initial delivery of 864 rows and an increment of 751 rows. These results cover one writer on local storage. Managed publication and Delta recovery remain unverified.
 
+### Step 1.5.2.2a — Local exclusive publication experiment
+
+[Experiment 0002](../experiments/0002-managed-publication.md) tested exclusive binary writes at final paths in disposable local directories. A separate process verified a complete delivery. Flushed prefixes remained visible and blocked retries. A manifest missing only its final newline passed the independent reader even though the stored bytes differed. Three abrupt writer exits also left incomplete files. The [runbook](../runbooks/managed-publication.md) explains how to reproduce these findings.
+
+Locked sync, Ruff checks and all 337 tests passed locally, including 19 new tests. Seven of the 18 initial diagnostic checks exposed unsafe behavior. The tests assert that the diagnostic reports those findings accurately. The production publisher is unchanged. The local result rules out relying on exclusive creation alone for this filesystem. The managed volume still requires its own measurements.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.2 | Evaluate managed publication | Overwrite protection, interrupted uploads, marker visibility and safe retries |
+| 1.5.2.2b–f | Prepare and evaluate the managed volume experiment | Reviewed artifacts, bounded executions, independent verification and recorded findings |
 | 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
