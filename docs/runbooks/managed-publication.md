@@ -46,7 +46,9 @@ The tests simulate widgets and route managed I/O to temporary local storage. The
 
 ## Prepare a later upload
 
-Upload, probe execution, verification execution and cleanup each require separate approval. Use a fresh workspace artifact location to preserve earlier builds. Configure the reviewed wheel as a dependency of a Python 3.12 serverless CPU environment. Keep the notebook disabled during setup. Use no job, schedule, Spark action or SQL warehouse for this experiment.
+Upload, probe execution, verification execution and cleanup each require separate approval. Use a fresh workspace artifact location to preserve earlier builds. Configure the reviewed wheel as a dependency of a Python 3.12 serverless CPU environment. Keep the notebook disabled during setup. Use no saved job, schedule, Spark action or SQL warehouse for this experiment.
+
+The [recorded runs](../experiments/0002-managed-publication.md#databricks-free-edition-observations) used separate one-time notebook submissions in serverless environment 6. Each supplied the widget values as notebook parameters, used a distinct idempotency token and had a 600-second timeout. The interactive instructions below use the same parameters. Choose one execution method per approved run.
 
 Before execution, review [Free Edition limits](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations). Set [widget behavior](https://docs.databricks.com/aws/en/notebooks/widgets) to **Do Nothing** so edits cannot rerun cells. Use one manual execution at a time. Stop if quota or environment requirements cannot be met.
 

@@ -35,11 +35,11 @@ Follow the [local generation runbook](docs/runbooks/local-generation.md) to init
 
 ## Evaluate filesystem compatibility
 
-The [Databricks experiment](docs/experiments/0001-databricks-filesystem-compatibility.md) passed all 40 driver probes. The managed volume passed 29, denied hard-link creation and skipped ten dependent probes. A second execution verified the saved fixture, report and state revision. Managed publication remains unverified.
+The [Databricks filesystem experiment](docs/experiments/0001-databricks-filesystem-compatibility.md) passed all 40 driver probes. The managed volume passed 29, denied hard-link creation and skipped ten dependent probes. A second execution verified the saved fixture, report and state revision.
 
 [Proposed ADR 0007](docs/decisions/0007-portable-generation-storage.md) keeps the local generator intact and evaluates driver staging, a managed volume publisher and Delta-backed source state. The [runbook](docs/runbooks/filesystem-compatibility.md) explains how to reproduce the local baseline.
 
-The [exclusive publication experiment](docs/experiments/0002-managed-publication.md) exposed partial files under their final names on local storage. An exclusive retry could preserve those bytes but could not finish the delivery. The local generator continues to use hard links. The [diagnostic notebook](notebooks/diagnostics/02_managed_publication.py) defaults to disabled and has been tested offline. See the [runbook](docs/runbooks/managed-publication.md) for local reproduction and the planned volume checks.
+In the [exclusive publication experiment](docs/experiments/0002-managed-publication.md), a separate serverless execution verified a complete delivery on the managed volume. Closing a shortened file left incomplete bytes under its final name and blocked all three retries. Direct exclusive writes are unsuitable for this publication contract. The local generator continues to use hard links. See the [diagnostic runbook](docs/runbooks/managed-publication.md) for reproduction and interpretation.
 
 ## Generate clean records in memory
 

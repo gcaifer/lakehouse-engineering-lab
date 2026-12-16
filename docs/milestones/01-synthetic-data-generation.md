@@ -258,7 +258,7 @@ Locked dependency sync, Ruff linting and formatting, and all 318 tests passed. A
 
 [Experiment 0002](../experiments/0002-managed-publication.md) tested exclusive binary writes at final paths in disposable local directories. A separate process verified a complete delivery. Flushed prefixes remained visible and blocked retries. A manifest missing only its final newline passed the independent reader even though the stored bytes differed. Three abrupt writer exits also left incomplete files. The [runbook](../runbooks/managed-publication.md) explains how to reproduce these findings.
 
-Locked sync, Ruff checks and all 337 tests passed locally, including 19 new tests. Seven of the 18 initial diagnostic checks exposed unsafe behavior. The tests assert that the diagnostic reports those findings accurately. The production publisher is unchanged. The local result rules out relying on exclusive creation alone for this filesystem. The managed volume still requires its own measurements.
+Locked sync, Ruff checks and all 337 tests passed locally, including 19 new tests. Seven of the 18 initial diagnostic checks exposed unsafe behavior. The tests assert that the diagnostic reports those findings accurately. The production publisher is unchanged. The local result rules out relying on exclusive creation alone for this filesystem.
 
 ### Step 1.5.2.2b — Offline notebook and wheel preparation
 
@@ -273,12 +273,21 @@ Locked sync, Ruff lint and formatting, and all 357 tests passed locally. The 20 
 
 No artifacts were uploaded and no managed storage was accessed in this increment.
 
+### Steps 1.5.2.2c–f — Managed publication evidence and evaluation
+
+- **Upload.** The exported wheel and disabled notebook from `3c35041` matched the reviewed SHA-256 values above.
+- **Probe.** A one-time serverless run took 36.554 seconds. The driver passed 11 of 18 checks. The volume passed 14 of 18. Only the three visibility checks differed. The volume hid all three prefixes while open, then exposed each one after close.
+- **Verification.** A separate 24.902-second execution passed PUB-12 using the retained volume UUID and report digest. Both runs finished on the first attempt. The complete diagnostic delivery persisted across executions.
+- **Evaluation.** The three interrupted transfers blocked retries. The reader also accepted a manifest missing only its final newline. [Experiment 0002](../experiments/0002-managed-publication.md) records the four failures and their limits. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains proposed.
+
+Step 1.5.2.2 completed the evaluation of direct exclusive writes. The next experiment can evaluate Delta state independently. A replacement publication mechanism must still pass the recovery checks before selection.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.2c–f | Upload and evaluate the managed volume experiment | Verified artifact hashes, bounded executions, independent verification and recorded findings |
 | 1.5.2.3 | Evaluate Delta state | Guarded transitions, recovery, quota usage and zero additional cost |
+| Publication follow-up before selection | Evaluate a replacement for direct exclusive writes | Confirm availability and zero additional cost, then verify interrupted transfers, reader visibility and retries |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |
