@@ -45,7 +45,7 @@ The [offline Files API experiment](docs/experiments/0004-files-api-publication.m
 
 The local OAuth session and the [serverless directory check](docs/runbooks/files-api-access.md) both received HTTP 200 from Files API v3. The first upload submission had two attempts. The [guarded v3 run](docs/milestones/01-synthetic-data-generation.md#phase-b2--guarded-v3-execution) had one attempt and confirmed that the active runtime user owned the volume. All three initial writes returned HTTP 403. Follow-up metadata checks found none of the target files. The denying policy remains unknown.
 
-The [v2 upload diagnostic](docs/runbooks/files-api-upload.md) sets `overwrite=false` on every PUT. Offline tests verified that the original CSV survived both a duplicate and a conflicting create in simulated storage. Notebook 05 defaults to disabled. The v2 upload has not run on Databricks. Interrupted transfers and recovery remain open questions.
+The [guarded v2 run](docs/milestones/01-synthetic-data-generation.md#phase-b6--guarded-v2-execution) created one synthetic CSV on Databricks with `overwrite=false`. The endpoint rejected an identical duplicate and a same-length conflict. All three reads matched the original 138 bytes by size and SHA-256. The [Phase C proposal](docs/experiments/0005-files-api-v2-recovery.md) asks whether an interrupted writer can resume at the same paths without exposing a partial delivery.
 
 ## Evaluate Delta source state
 
