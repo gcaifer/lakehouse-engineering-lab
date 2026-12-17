@@ -68,7 +68,7 @@ The [guarded v2 run](../milestones/01-synthetic-data-generation.md#phase-b6--gua
 
 [Experiment 0005](../experiments/0005-files-api-v2-recovery.md) recovered three simulated interruptions when the receiver discarded partial bytes. In six other cases the independent reader rejected the incomplete delivery and the writer could not reclaim the occupied name. Both simulated lost acknowledgements reconciled without another PUT to the target.
 
-Keep the publisher undecided until independent managed runs evaluate visibility and recovery. If an incomplete transfer leaves a visible prefix or blocks recovery, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
+Keep the publisher undecided until independent managed runs evaluate visibility and recovery. The [Phase D proposal](../experiments/0006-managed-files-api-v2-recovery.md) defines the pilot and its stop conditions. If an incomplete transfer leaves a visible prefix or blocks recovery, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
 
 ## Acceptance conditions
 

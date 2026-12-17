@@ -49,6 +49,8 @@ The [guarded v2 run](docs/milestones/01-synthetic-data-generation.md#phase-b6--g
 
 In the [local v2 recovery experiment](docs/experiments/0005-files-api-v2-recovery.md), an independent reader rejected every incomplete delivery. All three interrupted transfers recovered when the simulated receiver discarded incomplete bytes. All six cases that retained a prefix blocked recovery. Both lost acknowledgements were reconciled without rewriting the target. Managed interruption behavior remains untested.
 
+The [Phase D proposal](docs/experiments/0006-managed-files-api-v2-recovery.md) starts with one interrupted CSV. A later serverless run would recover the batch at the same paths, followed by a separate read-only verification. The manifest and lost acknowledgement cases depend on a successful pilot. Implementation and execution await approval.
+
 ## Evaluate Delta source state
 
 The [Delta state experiment](docs/experiments/0003-delta-state.md) recovered a pending increment across two Databricks Free Edition runs. The second run verified the original checkpoint and completed the 11-record increment with one guarded update. The final state contains two completed requests and no pending work. These results cover a single writer and temporary driver deliveries. Managed file publication remains unresolved. See the [diagnostic runbook](docs/runbooks/delta-state.md) for the procedure.

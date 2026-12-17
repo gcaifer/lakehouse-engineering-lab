@@ -1,0 +1,71 @@
+# Experiment 0006 — Managed Files API v2 recovery
+
+**Phase D · Technical proposal.** Implementation and managed execution await separate approvals. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains proposed.
+
+## Decision to inform
+
+Can a single writer finish an interrupted [CSV delivery](../contracts/csv-source-contract.md#delivery-and-completion) at the original immutable paths in a later serverless run? Can an independent reader distinguish a complete batch from every incomplete state it observes?
+
+[Phase B.6](../milestones/01-synthetic-data-generation.md#phase-b6--guarded-v2-execution) preserved one completed CSV through two conflicting creates. [Phase C](0005-files-api-v2-recovery.md) found that retaining even one partial file blocked recovery. A manifest missing just its final newline still parsed as valid JSON. Those simulations cannot tell us what the workspace endpoint retains.
+
+Start with one interrupted CSV. A failure there would rule out direct publication before risking a partial completion marker. Keep v3 on hold after its unresolved HTTP 403. If v2 leaves an occupied path, evaluate immutable attempt directories with a Delta readiness registry separately. That alternative changes how consumers discover batches.
+
+## Cases and expected recovery
+
+Reuse the [Phase C fixture](../../src/lakehouse_lab/diagnostics/filesystem.py) with eight synthetic CSVs and one canonical UTF-8 manifest. Confirm lengths and cutoffs offline before approving the artifacts. Each case has its own batch and root.
+
+| Group | Injection | Target after injection | Only new files allowed during recovery |
+| --- | --- | --- | --- |
+| Pilot | Send 111 of 222 bytes of the last CSV | Absent | Last CSV and manifest |
+| Follow-up | Send 1,268 of 2,536 manifest bytes | Absent | Manifest |
+| Follow-up | Send 2,535 manifest bytes, omitting the final LF | Absent | Manifest |
+| Follow-up | Withhold acknowledgement of the last CSV | Exact CSV | Manifest |
+| Follow-up | Withhold acknowledgement of the manifest | Exact manifest | None |
+
+For an [incomplete request](https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3), declare the full Content-Length, send the prefix and pause. Use a separate HTTPS connection on the same driver to inspect the target and marker within five seconds. Close the writer in a finally block without sending the remainder, even if observation fails. Sample again immediately after closure. A short upload with a matching shorter Content-Length would test a completed request.
+
+For a lost acknowledgement, let the transport observe HTTP 204 and deliberately withhold that result from the writer. Stop the writer and inspect the destination independently. This simulates uncertainty at the application boundary. It does not reproduce packet loss.
+
+## Three manual runs per group
+
+1. **Inject.** List the nearest existing ancestor and confirm the case root is unused. Stop if the listing is inconclusive. Create only the [parent directories](https://docs.databricks.com/api/files/v2/create-directory) for the eight entities and control file. Directory creation is idempotent, so it cannot reserve a root. Verify each preceding CSV before continuing. Inject the selected fault and record the reader verdict at every checkpoint. Only the completed manifest with a withheld acknowledgement should yield an accepted batch during injection.
+2. **Recover.** Before writing anything, repeat the observations in a new execution with fresh clients and staging and compare all nine destinations with the private plan. Require the exact pre-recovery state in the table, including every preceding file. Regenerate the fixture from fixed inputs and verify its digests. Create only the permitted missing files. Verify all eight CSVs before creating the manifest last. Discard staging, regenerate and replay the same reconciliation with writes disabled. Require zero planned PUTs.
+3. **Verify.** In a separate read-only execution, fetch the marker and all listed CSVs into a fresh temporary directory. Verify the complete delivery without access to writer staging or memory. Require the same batch ID, trusted manifest digest, inventory and zero writes.
+
+Review each run before requesting approval for the next. Start the follow-up group only after all three pilot runs pass and the group is approved. Process its four cases serially in each role. Stop the group at the first unexpected result.
+
+## Trust and immutability
+
+- Keep a private plan under ignored `tmp/` with the reviewed revision, artifact hashes, fixed configuration, UTC timestamp, experiment and batch UUIDs, expected paths, sizes and SHA-256 digests. Compute these offline. Pin the same plan across runs. Never learn the trusted digest from the remote marker.
+- Derive paths beneath `diagnostics/files_api_v2_recovery/<experiment_uuid>/<case>/` in the existing `lakehouse_lab_dev.metadata.generator_internal` volume. Validate UUID4 values and allowlist roles and cases. Accept no caller-supplied host, token or storage path. Keep diagnostic files outside ingestion discovery.
+- Use only workspace [v2 file PUTs](https://docs.databricks.com/api/files/v2/upload-file) with explicit `overwrite=false`. For completed requests, require 204 or a [recognized already-exists 409](../runbooks/files-api-upload.md#what-the-check-does) followed by exact readback. Reuse matching files without a PUT. Never overwrite, rename, truncate or delete a destination.
+- Use fresh, query-free [GETs](https://docs.databricks.com/api/files/v2/download-file) with cache revalidation and bounded response sizes. Require 200 and compare length and digest. Count a recognized missing-file 404 as absence only after checking the parent and reading a known good CSV. Treat other errors as uncertain.
+- Withhold delivery if the marker is absent. Check its raw digest before following any listed path. Use the [existing verifier](../../src/lakehouse_lab/generation/local_storage.py) on the downloaded snapshot to check identity, paths, metadata, counts and checksums. Never repair a batch under an existing marker.
+
+## Cost and operational limits
+
+Before any managed step, confirm the personal [Free Edition](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations) workspace, available quota and zero additional cost. The upload API is in Public Preview. [Network charges](https://docs.databricks.com/aws/en/security/network/serverless-network-security/cost-management) depend on routing. Phase B.6 could not establish the route or remaining quota. Stop if cost is uncertain or quota is unavailable.
+
+Check workspace access, volume ownership and [privileges](https://docs.databricks.com/aws/en/volumes/privileges) for catalog and schema use and volume reads and writes. Separately approve uploading the reviewed wheel and notebook to a fresh workspace folder with overwrite disabled. Verify both exported SHA-256 digests before requesting execution.
+
+Reuse the [runtime checks](../../src/lakehouse_lab/diagnostics/files_api_runtime.py), scoped Files OAuth and verified TLS. Reject redirects. Cap socket timeouts at ten seconds. Disable automatic request retries.
+
+Use at most six separately approved [one-time submissions](https://docs.databricks.com/api/jobs/v2/submit-run), one [environment 6](https://docs.databricks.com/aws/en/release-notes/serverless/environment-version/six) task at a time, with 300-second task and run timeouts. No saved job, schedule or trigger. Keep one private idempotency token per submission and reconcile uncertain submissions before proceeding. Set `max_retries=0`, `retry_on_timeout=false` and [disable auto-optimization](https://docs.databricks.com/aws/en/jobs/run-serverless-jobs). Require [execution and repair counters](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) of 1 and 0 before authentication.
+
+Across both groups allow at most 45 parent directory PUTs and 48 file PUTs, including three partial requests. The five complete fixtures total 23,115 bytes. These limits exclude artifact uploads, authentication, reads and protocol overhead. They cannot establish cost.
+
+## Evidence and stop conditions
+
+| Verdict | Required response |
+| --- | --- |
+| Pass | All expected checkpoints, write counts and independent verifications match. Submit the evidence for Step 1.5.2.4 after both groups pass. |
+| Fail | A prefix appears, verified bytes change, a complete file disappears, recovery is blocked or a reader accepts an incomplete delivery. Preserve the root and review the design. |
+| Inconclusive | A sample is missing, a response is ambiguous, a guard fails, a timeout occurs or Jobs records another attempt. Stop and review before any further action. |
+
+Report only case, role, checkpoint, byte state, HTTP status, digest match, reader verdict, request counts, elapsed time and sanitized error category. Keep identifiers, URLs, headers, bodies and exception text private. Cleanup requires separate approval. A pass establishes sampled behavior only. It cannot prove the server received a prefix, rule out transient visibility between reads or establish multi-writer safety.
+
+## Proposed implementation scope
+
+Phase D.1 would add a managed diagnostic and dedicated submission builder under `src/lakehouse_lab/diagnostics/`, a disabled-by-default notebook 06, a runbook and offline tests. Leave notebook 05, production generation, Delta state, dependencies and the delivery contract unchanged.
+
+Mock TLS, OAuth, Jobs parameters and storage. Check request framing and closure, both acknowledgement losses, retained prefixes, malformed plans, digest drift, ambiguous reads and conflicts, exhausted budgets, repeated attempts, output redaction and read-only enforcement. Exercise separate temporary roots and fresh reader processes. Require locked sync, Ruff lint and format checks and the full pytest suite before proposing a managed preflight.
