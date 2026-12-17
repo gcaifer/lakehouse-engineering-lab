@@ -12,7 +12,7 @@ The [local publication experiment](../experiments/0004-files-api-publication.md)
 
 ## Reproduce the offline checks
 
-Use Python 3.12 and the locked environment from the repository root.
+Use a separate checkout at `bbc7964` to reproduce the Phase B.4 wheel with Python 3.12. Later revisions include additional diagnostics and produce a different wheel.
 
 ```bash
 uv sync --locked

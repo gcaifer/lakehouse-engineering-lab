@@ -66,7 +66,9 @@ The [guarded v3 submission](../milestones/01-synthetic-data-generation.md#phase-
 
 The [guarded v2 run](../milestones/01-synthetic-data-generation.md#phase-b6--guarded-v2-execution) used the workspace endpoint with explicit `overwrite=false`. The original CSV survived both an identical duplicate and a conflicting create. One driver verified the original bytes after each completed request. No transfer was interrupted and no control manifest was written.
 
-Keep the publisher undecided. [Experiment 0005](../experiments/0005-files-api-v2-recovery.md) proposes local failure cases before separate managed validation. If an incomplete transfer leaves a visible prefix or blocks recovery, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
+[Experiment 0005](../experiments/0005-files-api-v2-recovery.md) recovered three simulated interruptions when the receiver discarded partial bytes. In six other cases the independent reader rejected the incomplete delivery and the writer could not reclaim the occupied name. Both simulated lost acknowledgements reconciled without another PUT to the target.
+
+Keep the publisher undecided until independent managed runs evaluate visibility and recovery. If an incomplete transfer leaves a visible prefix or blocks recovery, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
 
 ## Acceptance conditions
 
