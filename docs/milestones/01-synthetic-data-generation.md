@@ -469,14 +469,38 @@ Locked sync, Ruff lint and formatting and all 667 tests passed. The 215 focused 
 | `notebooks/diagnostics/05_files_api_upload.py` | `27a5e448555c992fcd0524c730d289031648846c13a7079180ee07083253e174` |
 | `notebooks/diagnostics/04_files_api_access.py` | `7744979a4d4b8dd95dd238d90fdec4e3d1a912d09bee27e4955072ed1396316b` |
 
-No Phase B.4 artifact was uploaded or executed on Databricks. The v2 conflict response, preservation of the original bytes and interruption behavior remain unverified on managed storage.
+Phase B.4 ended with local verification. The first managed v2 upload followed in Phase B.6.
+
+### Phase B.5 — Workspace verification
+
+The active profile owned the development catalog, schema and internal managed volume. The workspace had a read-write binding. A v2 directory HEAD succeeded. The wheel (67,857 bytes) and disabled notebook 05 (2,682 bytes) from `bbc7964` were imported into a fresh workspace folder with overwrite disabled. The folder contained exactly those two objects. Both exports matched the original bytes and Phase B.4 hashes, including a second comparison immediately before submission.
+
+### Phase B.6 — Guarded v2 execution
+
+One [guarded v2 task](../runbooks/files-api-upload.md) succeeded in the personal Free Edition workspace. The submission requested serverless environment 6, 300-second task and run limits, zero retries and disabled auto-optimization. Databricks recorded only attempt 0 and no repairs. The run took 22.855 seconds. The upload helper measured 1.748 seconds. The active runtime user matched the managed volume owner.
+
+All three PUTs addressed one synthetic crop CSV with `overwrite=false`. Each GET used a fresh connection from the same driver and checked the size and SHA-256 against the original inventory.
+
+| PUT | HTTP result | Following GET | Verified content |
+| --- | --- | --- | --- |
+| Original CSV | 204 | 200 | Original 138 bytes |
+| Identical CSV at the same path | 409 | 200 | Original 138 bytes |
+| Different crop ID, same length | 409 | 200 | Original 138 bytes |
+
+Both 409 responses passed the helper's already-exists check. The printed result reported `api_version=v2`, `status=passed`, `stage=verify_conflict`, `verified_reads=3` and `error_category=null`. The diagnostic left one synthetic CSV in the internal volume. It published no delivery manifest. Run references and the synthetic filename remain private.
+
+This establishes preservation after completed create-only requests in this run. The network route and remaining quota were unavailable. The v3 HTTP 403 remains unexplained. A separate reader, interrupted requests, lost acknowledgements and recovery after restart still need evaluation before selecting a publisher.
+
+### Phase C — Local recovery proposal
+
+[Experiment 0005](../experiments/0005-files-api-v2-recovery.md) proposes a local simulation of v2 interruptions and recovery at the original paths. It includes an independent reader and a manifest missing only its final newline. Implementation awaits approval.
 
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Phase B | Evaluate the guarded v2 diagnostic on managed compute | Confirm zero additional cost and obtain separate upload and execution approvals. Check the attempt count, identity match, conflict evidence and all three readbacks before considering interruption tests. |
-| Phases C–D | Evaluate interrupted transfers, reader visibility and recovery | Verify CSVs and manifests independently across executions. Reject visible prefixes and blocked retries. |
+| Phase C | Model interrupted v2 transfers locally | Check visibility, same-path recovery, lost acknowledgements and independent verification against safe and unsafe simulated receivers. |
+| Phase D | Evaluate managed interruption and recovery separately | Verify CSVs and manifests independently across executions. Reject visible prefixes and blocked retries. |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |

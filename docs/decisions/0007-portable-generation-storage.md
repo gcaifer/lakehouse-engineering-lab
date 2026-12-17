@@ -62,9 +62,11 @@ Guard updates by source, expected transition version and pending identity or abs
 
 The [read-only assessment](../runbooks/files-api-access.md) confirmed v3 directory metadata access from both the local OAuth session and a serverless task using runtime OAuth. The [managed upload check](../milestones/01-synthetic-data-generation.md#phase-b--conditional-creation-denied) received HTTP 403 on the first PUT in both attempts of one submission. The endpoint's behavior on a duplicate or interrupted upload remains unknown.
 
-The [guarded v3 submission](../milestones/01-synthetic-data-generation.md#phase-b2--guarded-v3-execution) had one attempt and confirmed the active volume owner. The first PUT still returned HTTP 403. The [v2 experiment](../runbooks/files-api-upload.md) uses the workspace endpoint with explicit `overwrite=false` and has passed offline checks only. A different outcome on v2 would establish behavior for that route, leaving the v3 denial unexplained.
+The [guarded v3 submission](../milestones/01-synthetic-data-generation.md#phase-b2--guarded-v3-execution) had one attempt and confirmed the active volume owner. The first PUT still returned HTTP 403. The reason remains unknown.
 
-Keep the publisher undecided. If a bounded, zero-additional-cost write cannot be established, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
+The [guarded v2 run](../milestones/01-synthetic-data-generation.md#phase-b6--guarded-v2-execution) used the workspace endpoint with explicit `overwrite=false`. The original CSV survived both an identical duplicate and a conflicting create. One driver verified the original bytes after each completed request. No transfer was interrupted and no control manifest was written.
+
+Keep the publisher undecided. [Experiment 0005](../experiments/0005-files-api-v2-recovery.md) proposes local failure cases before separate managed validation. If an incomplete transfer leaves a visible prefix or blocks recovery, review the registry alternative before changing discovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
 
 ## Acceptance conditions
 
