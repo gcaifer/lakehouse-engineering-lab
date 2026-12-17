@@ -491,15 +491,20 @@ Both 409 responses passed the helper's already-exists check. The printed result 
 
 This establishes preservation after completed create-only requests in this run. The network route and remaining quota were unavailable. The v3 HTTP 403 remains unexplained. A separate reader, interrupted requests, lost acknowledgements and recovery after restart still need evaluation before selecting a publisher.
 
-### Phase C — Local recovery proposal
+### Phase C — Local v2 recovery
 
-[Experiment 0005](../experiments/0005-files-api-v2-recovery.md) proposes a local simulation of v2 interruptions and recovery at the original paths. It includes an independent reader and a manifest missing only its final newline. Implementation awaits approval.
+[Experiment 0005](../experiments/0005-files-api-v2-recovery.md) exercised 17 local probes using temporary synthetic deliveries. The writer regenerated the eight CSVs and manifest from fixed inputs after staging was removed. Separate reader processes checked the trusted manifest digest and inventory at 37 checkpoints.
+
+- Three interrupted transfers recovered when the receiver discarded incomplete bytes. Six probes reported the expected failure when a retained prefix occupied the immutable target. Recovery left those files unchanged.
+- Both lost acknowledgements were reconciled without rewriting the target. All five successful cases replayed with zero additional PUTs.
+- Six negative controls confirmed that bad sources, damaged contents, uncertain conflicts and read failures withheld delivery. Removing only the manifest newline preserved valid JSON. The trusted digest caught the missing byte.
+
+Locked sync, Ruff lint and formatting, 70 focused tests and all 705 tests passed, including 38 new tests. The expected six diagnostic failures describe unsafe simulated storage behavior. No Databricks resources were used. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains proposed pending managed evidence.
 
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Phase C | Model interrupted v2 transfers locally | Check visibility, same-path recovery, lost acknowledgements and independent verification against safe and unsafe simulated receivers. |
 | Phase D | Evaluate managed interruption and recovery separately | Verify CSVs and manifests independently across executions. Reject visible prefixes and blocked retries. |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |

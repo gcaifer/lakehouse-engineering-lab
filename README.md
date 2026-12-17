@@ -45,7 +45,9 @@ The [offline Files API experiment](docs/experiments/0004-files-api-publication.m
 
 The local OAuth session and the [serverless directory check](docs/runbooks/files-api-access.md) both received HTTP 200 from Files API v3. The first upload submission had two attempts. The [guarded v3 run](docs/milestones/01-synthetic-data-generation.md#phase-b2--guarded-v3-execution) had one attempt and confirmed that the active runtime user owned the volume. All three initial writes returned HTTP 403. Follow-up metadata checks found none of the target files. The denying policy remains unknown.
 
-The [guarded v2 run](docs/milestones/01-synthetic-data-generation.md#phase-b6--guarded-v2-execution) created one synthetic CSV on Databricks with `overwrite=false`. The endpoint rejected an identical duplicate and a same-length conflict. All three reads matched the original 138 bytes by size and SHA-256. The [Phase C proposal](docs/experiments/0005-files-api-v2-recovery.md) asks whether an interrupted writer can resume at the same paths without exposing a partial delivery.
+The [guarded v2 run](docs/milestones/01-synthetic-data-generation.md#phase-b6--guarded-v2-execution) created one synthetic CSV on Databricks with `overwrite=false`. The endpoint rejected an identical duplicate and a same-length conflict. All three reads matched the original 138 bytes by size and SHA-256.
+
+In the [local v2 recovery experiment](docs/experiments/0005-files-api-v2-recovery.md), an independent reader rejected every incomplete delivery. All three interrupted transfers recovered when the simulated receiver discarded incomplete bytes. All six cases that retained a prefix blocked recovery. Both lost acknowledgements were reconciled without rewriting the target. Managed interruption behavior remains untested.
 
 ## Evaluate Delta source state
 

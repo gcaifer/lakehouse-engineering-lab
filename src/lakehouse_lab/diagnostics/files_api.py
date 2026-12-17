@@ -60,28 +60,47 @@ def _receive(
     ):
         raise ValueError("Invalid diagnostic request")
     path = checked_path(root, request.full_url.removeprefix(_BASE))
+    created = _store_body(
+        path,
+        request.data,
+        cut=cut,
+        incomplete=incomplete,
+        observe=(lambda _: observe()) if observe else None,
+    )
+    return HTTPStatus.OK if created else HTTPStatus.PRECONDITION_FAILED
+
+
+def _store_body(
+    path: Path,
+    data: bytes,
+    *,
+    cut: int | None = None,
+    incomplete: Incomplete = "discard",
+    observe: Callable[[int], None] | None = None,
+) -> bool:
+    """Store a validated body exclusively, modeling a disconnect during transfer."""
+    if incomplete not in ("discard", "retain", "expose"):
+        raise ValueError("Unknown incomplete request policy")
     if path.exists():
-        return HTTPStatus.PRECONDITION_FAILED
+        return False
 
     # The client declares the full length. Only the wire transfer is shortened.
-    received = request.data
     if cut is not None:
-        if not 0 < cut < len(received):
+        if not 0 < cut < len(data):
             raise ValueError("Expected a partial transfer")
-        received = received[:cut]
+        received = data[:cut]
         if incomplete == "expose":
             _create(path, received)
         if observe:
-            observe()
-    if len(received) != int(request.get_header("Content-length")):
+            observe(len(received))
         if incomplete == "retain":
             _create(path, received)
         raise ConnectionAbortedError("Incomplete request")
     try:
-        _create(path, received)
+        _create(path, data)
     except FileExistsError:
-        return HTTPStatus.PRECONDITION_FAILED
-    return HTTPStatus.OK
+        return False
+    return True
 
 
 def _install(

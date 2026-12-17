@@ -4,7 +4,7 @@
 
 ## Managed evidence and limits
 
-The [guarded v2 run](../milestones/01-synthetic-data-generation.md#phase-b6--guarded-v2-execution) passed on attempt 0. The first PUT returned 204. Both later PUTs returned 409 with a recognized already-exists error. All three GETs returned 200 and matched the original CSV. One driver performed all six requests. [Phase C](../experiments/0005-files-api-v2-recovery.md) proposes separate tests for interrupted transfers and readers.
+The [guarded v2 run](../milestones/01-synthetic-data-generation.md#phase-b6--guarded-v2-execution) passed on attempt 0. The first PUT returned 204. Both later PUTs returned 409 with a recognized already-exists error. All three GETs returned 200 and matched the original CSV. One driver performed all six requests. [Phase C](../experiments/0005-files-api-v2-recovery.md) tested interruptions and independent readers locally. Notebook 05 continues to exercise completed requests only.
 
 The [original v3 run](../milestones/01-synthetic-data-generation.md#phase-b--conditional-creation-denied) stopped at HTTP 403 on both attempts. The [guarded v3 run](../milestones/01-synthetic-data-generation.md#phase-b2--guarded-v3-execution) had one attempt and no repairs. The active runtime user matched the volume owner, but the first PUT returned HTTP 403 with category `permission_denied`. A later metadata check found no file at that exact path. The [investigation](../milestones/01-synthetic-data-generation.md#phase-b3--read-only-investigation) did not identify the denying policy. Leave the v3 upload on hold.
 
@@ -29,7 +29,7 @@ For an unexpected HTTP error, the helper accepts JSON or problem JSON, reads at 
 
 ## Reproduce locally
 
-From the repository root with Python 3.12, run the following offline tests and build the wheel. The tests simulate credentials, TLS and storage.
+Use a separate checkout at `bbc7964` to reproduce the Phase B.4 wheel with Python 3.12. Later revisions include additional diagnostics and produce a different wheel. The tests simulate credentials, TLS and storage.
 
 ```bash
 uv sync --locked
