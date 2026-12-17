@@ -501,11 +501,20 @@ This establishes preservation after completed create-only requests in this run. 
 
 Locked sync, Ruff lint and formatting, 70 focused tests and all 705 tests passed, including 38 new tests. The expected six diagnostic failures describe unsafe simulated storage behavior. No Databricks resources were used. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains proposed pending managed evidence.
 
+### Phase D — Managed recovery proposal
+
+[Experiment 0006](../experiments/0006-managed-files-api-v2-recovery.md) proposes testing one interrupted CSV before the two manifest interruptions and two lost acknowledgements. Each group separates fault injection, recovery and independent verification across three manual runs. A visible prefix or blocked recovery would stop the experiment. Missing observations leave the result inconclusive.
+
+This proposal adds no executable diagnostic or managed evidence. The network route and quota remain unverified. Each managed action requires separate approval and confirmation of zero additional cost.
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| Phase D | Evaluate managed interruption and recovery separately | Verify CSVs and manifests independently across executions. Reject visible prefixes and blocked retries. |
+| D.1 | Implement and test the diagnostic locally | Offline failure tests, disabled notebook, guarded submission builder and reviewed artifacts |
+| D.2 | Check managed prerequisites and separately approve artifact upload | Confirm cost, quota, identity and access. Verify exported wheel and notebook hashes. |
+| D.3 | Pilot one interrupted CSV | Check visibility, recovery at the original paths and independent verification in three runs |
+| D.4 | Evaluate the four follow-up cases after pilot approval | Verify both manifest cutoffs and reconcile both lost acknowledgements without rewriting the target |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |
