@@ -289,8 +289,8 @@ def _state(s: Suite, root: Path) -> None:
     s.check("ST-08", "repeat_replace", lambda: replace(b'{"revision":3}'), "ST-05")
 
 
-def _prepare_fixture(tmp: str, key: UUID) -> PreparedBatch:
-    config = GenerationConfig(
+def _fixture_config(key: UUID) -> GenerationConfig:
+    return GenerationConfig(
         trials=1,
         genotypes_per_trial=1,
         replications=1,
@@ -302,6 +302,10 @@ def _prepare_fixture(tmp: str, key: UUID) -> PreparedBatch:
         batch_id=key,
         generated_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
+
+
+def _prepare_fixture(tmp: str, key: UUID) -> PreparedBatch:
+    config = _fixture_config(key)
     staged = serialize_dataset(to_source_records(generate_dataset(config)), tmp)
     return prepare_batch(staged)
 

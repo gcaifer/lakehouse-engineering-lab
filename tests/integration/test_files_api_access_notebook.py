@@ -419,3 +419,90 @@ def test_guarded_submission_denied_then_replayed(sdk, capsys, version):
             assert report == {"status": "failed", "stage": "attempt"}
     sdk.conn.request.assert_called_once()
     sdk.client.current_user.me.assert_called_once()
+
+
+RECOVERY = NOTEBOOK.with_name("06_files_api_v2_recovery.py")
+
+
+@pytest.fixture
+def recovery_params():
+    from hashlib import sha256
+
+    from lakehouse_lab.diagnostics.files_api_recovery_plan import (
+        build_recovery_submission,
+        prepare_recovery_plan,
+    )
+
+    plan = prepare_recovery_plan(
+        revision="a" * 40, wheel_sha256="b" * 64, notebook_sha256="c" * 64
+    )
+    request = build_recovery_submission(
+        artifact_directory=(
+            "/Users/test/lakehouse-engineering-lab/diagnostics/"
+            "files-api-v2-recovery-aaaaaaaaaaaa"
+        ),
+        plan=plan,
+        expected_sha256=sha256(plan).hexdigest(),
+        group="pilot",
+        role="verify",
+    )
+    return request["tasks"][0]["notebook_task"]["base_parameters"] | {
+        "execution_count": "1",
+        "repair_count": "0",
+    }
+
+
+def test_recovery_disabled(sdk, capsys):
+    run(RECOVERY)
+    assert json.loads(capsys.readouterr().out) == {"status": "disabled"}
+    sdk.config.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        dict(mode="guarded_upload_v2"),
+        dict(catalog="other"),
+        dict(expected_version="old"),
+        dict(execution_count="2"),
+        dict(repair_count="1"),
+        dict(execution_count=""),
+        dict(repair_count="{{job.repair_count}}"),
+        dict(checksum="private"),
+        dict(spec="private"),
+    ],
+)
+def test_recovery_rejects_invalid_run_before_sdk(sdk, recovery_params, change, capsys):
+    with pytest.raises(RuntimeError, match="Recovery diagnostic"):
+        run(RECOVERY, **(recovery_params | change))
+    assert json.loads(capsys.readouterr().out)["status"] == "inconclusive"
+    sdk.config.assert_not_called()
+
+
+@pytest.mark.parametrize("fault", ["owner", "scope", "timeout"])
+def test_recovery_runtime_stops_without_private_output(
+    sdk, monkeypatch, capsys, recovery_params, fault
+):
+    from lakehouse_lab.diagnostics import files_api_recovery_http as http
+
+    monkeypatch.setattr(http, "HTTPSConnection", Mock(return_value=sdk.conn))
+    if fault == "owner":
+        sdk.client.volumes.read.return_value.owner = "other"
+    elif fault == "scope":
+        sdk.scoped.get_scopes.return_value = ["all-apis"]
+    else:
+        sdk.conn.getresponse.side_effect = TimeoutError("private details")
+    with pytest.raises(RuntimeError, match="Recovery diagnostic") as error:
+        run(RECOVERY, **recovery_params)
+    assert error.value.__context__ is None
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["status"] == "inconclusive"
+    assert not captured.err and "private" not in captured.out
+    assert "Bearer" not in captured.out and "cloud.databricks" not in captured.out
+    assert json.loads(recovery_params["spec"])["experiment"] not in captured.out
+    assert sdk.conn.request.call_count == (1 if fault == "timeout" else 0)
+    if fault == "timeout":
+        sdk.scoped.authenticate.assert_called_once()
+        assert sdk.conn.request.call_args.args[0] == "GET"
+    else:
+        sdk.scoped.authenticate.assert_not_called()
