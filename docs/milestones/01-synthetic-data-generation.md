@@ -505,13 +505,25 @@ Locked sync, Ruff lint and formatting, 70 focused tests and all 705 tests passed
 
 [Experiment 0006](../experiments/0006-managed-files-api-v2-recovery.md) proposes testing one interrupted CSV before the two manifest interruptions and two lost acknowledgements. Each group separates fault injection, recovery and independent verification across three manual runs. A visible prefix or blocked recovery would stop the experiment. Missing observations leave the result inconclusive.
 
-This proposal adds no executable diagnostic or managed evidence. The network route and quota remain unverified. Each managed action requires separate approval and confirmation of zero additional cost.
+The network route and quota remain unverified. Each managed action requires separate approval and confirmation of zero additional cost.
+
+### Phase D.1 — Local recovery diagnostic
+
+The [runbook](../runbooks/files-api-v2-recovery.md) describes the private plan, the disabled notebook and the three roles. The offline simulation exercised all six submissions across five case roots. A temporary volume received 45 directory PUTs and 48 file PUTs, including three interrupted requests. Five independent Python processes accepted the completed batches. Recovery preserved every existing file. Exposed or retained prefixes stopped the affected group and blocked recovery. The manifest missing only its final newline was rejected before the reader followed any CSV path.
+
+The first fresh-process check rejected a valid batch because the Phase C launcher passed its fixed batch ID. The launcher now accepts the case ID and retains the original default for Phase C. Locked sync, Ruff lint, formatting, 193 focused checks and all 762 tests passed, including 57 new tests.
+
+| Local artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `lakehouse_lab-0.1.0-py3-none-any.whl` | 81,914 | `55c09ad47864fa6fb4cc84d32358752d3a33535817d8081c2173ca14cd1a38b1` |
+| `06_files_api_v2_recovery.py` | 1,801 | `74e77a22e23ae723f67783d5bcd52d160b6a15c981ab562612be2bb8d1cd49f6` |
+
+All 46 Python files in the built wheel matched local sources. The packaged builder constructed the six requests offline using synthetic inputs. No workspace access, artifact upload or job execution occurred. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains proposed.
 
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| D.1 | Implement and test the diagnostic locally | Offline failure tests, disabled notebook, guarded submission builder and reviewed artifacts |
 | D.2 | Check managed prerequisites and separately approve artifact upload | Confirm cost, quota, identity and access. Verify exported wheel and notebook hashes. |
 | D.3 | Pilot one interrupted CSV | Check visibility, recovery at the original paths and independent verification in three runs |
 | D.4 | Evaluate the four follow-up cases after pilot approval | Verify both manifest cutoffs and reconcile both lost acknowledgements without rewriting the target |

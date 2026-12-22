@@ -195,7 +195,7 @@ def _reader_main() -> None:
     print("accepted" if accepted else "rejected")
 
 
-def _reader(root: Path, digest: str, deadline: float) -> str:
+def _reader(root: Path, digest: str, deadline: float, *, key: UUID = _KEY) -> str:
     process = subprocess.run(
         [
             sys.executable,
@@ -204,7 +204,7 @@ def _reader(root: Path, digest: str, deadline: float) -> str:
             "-m",
             "lakehouse_lab.diagnostics.files_api_v2_recovery",
         ],
-        input=json.dumps([str(root), str(_KEY), digest]),
+        input=json.dumps([str(root), str(key), digest]),
         capture_output=True,
         text=True,
         env={},

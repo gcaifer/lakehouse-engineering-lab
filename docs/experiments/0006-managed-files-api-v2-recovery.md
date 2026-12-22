@@ -1,6 +1,6 @@
 # Experiment 0006 — Managed Files API v2 recovery
 
-**Phase D · Technical proposal.** Implementation and managed execution await separate approvals. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains proposed.
+**Phase D · Offline implementation verified.** The [runbook](../runbooks/files-api-v2-recovery.md) covers local reproduction and the remaining managed steps. No managed recovery run has taken place. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains proposed.
 
 ## Decision to inform
 
@@ -64,8 +64,8 @@ Across both groups allow at most 45 parent directory PUTs and 48 file PUTs, incl
 
 Report only case, role, checkpoint, byte state, HTTP status, digest match, reader verdict, request counts, elapsed time and sanitized error category. Keep identifiers, URLs, headers, bodies and exception text private. Cleanup requires separate approval. A pass establishes sampled behavior only. It cannot prove the server received a prefix, rule out transient visibility between reads or establish multi-writer safety.
 
-## Proposed implementation scope
+## Phase D.1 implementation
 
-Phase D.1 would add a managed diagnostic and dedicated submission builder under `src/lakehouse_lab/diagnostics/`, a disabled-by-default notebook 06, a runbook and offline tests. Leave notebook 05, production generation, Delta state, dependencies and the delivery contract unchanged.
+The [diagnostic](../../src/lakehouse_lab/diagnostics/files_api_managed_recovery.py), [request builder](../../src/lakehouse_lab/diagnostics/files_api_recovery_plan.py) and [disabled notebook](../../notebooks/diagnostics/06_files_api_v2_recovery.py) implement the three roles. The offline tests cover request framing and closure, both withheld acknowledgements, retained prefixes, malformed plans, digest drift, ambiguous reads and conflicts, budgets, repeated attempts, output redaction and read-only enforcement.
 
-Mock TLS, OAuth, Jobs parameters and storage. Check request framing and closure, both acknowledgement losses, retained prefixes, malformed plans, digest drift, ambiguous reads and conflicts, exhausted budgets, repeated attempts, output redaction and read-only enforcement. Exercise separate temporary roots and fresh reader processes. Require locked sync, Ruff lint and format checks and the full pytest suite before proposing a managed preflight.
+The [local evidence](../milestones/01-synthetic-data-generation.md#phase-d1--local-recovery-diagnostic) describes simulated storage. Notebook 05, production generation, Delta state, dependencies and the delivery contract remain unchanged.
