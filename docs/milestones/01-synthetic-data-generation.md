@@ -557,13 +557,33 @@ The corrected artifacts from `d952194` were uploaded to a fresh workspace folder
 - The recovery run started from the same incomplete state. It verified the existing CSVs, created the eighth CSV, and wrote the completion manifest last. Its replay check accepted the completed batch and planned zero further writes.
 - The separate verification run returned HTTP 200 for the marker and all eight CSVs, matched the trusted digest, and accepted the completed batch with zero writes.
 
-The approved limit is seven one-time submissions including the first inconclusive injection. Four have been used. The remaining three cover the manifest interruptions and lost acknowledgements. The pilot establishes sampled visibility and single-writer CSV recovery for this case. Continuous visibility between checkpoints, manifest interruption behavior and the actual network route remain unverified. [Recovery runbook](../runbooks/files-api-v2-recovery.md#d3-pilot-result)
+The first inconclusive injection and the successful pilot used four of the seven approved submissions. The pilot establishes sampled visibility and single-writer CSV recovery for this case. Continuous visibility between checkpoints and the actual network route remain unverified. [Recovery runbook](../runbooks/files-api-v2-recovery.md#d3-pilot-result)
+
+### Phase D.4 — Follow-up cases passed
+
+The three follow-up submissions used the same pinned plan and corrected artifacts as the successful pilot. The wheel and notebook exports matched their reviewed bytes before each submission. Each role ran once on attempt 0 with no repairs. The exported notebook results matched the expected counts and checkpoints.
+
+| Role | Run time | Diagnostic time | Directory PUTs | File PUT attempts | File and listing GETs | Directory HEADs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Injection | 58.351 s | 35.362 s | 36 | 35 | 112 | 5 |
+| Recovery | 45.254 s | 20.617 s | 0 | 3 | 108 | 6 |
+| Read-only verification | 31.699 s | 7.445 s | 0 | 0 | 36 | 0 |
+
+| Case | Observed at injection | Recovery |
+| --- | --- | --- |
+| Manifest interrupted halfway | Marker absent during the pause and after disconnect. The reader withheld the batch. | Verified the eight CSVs and wrote the missing manifest. |
+| Manifest interrupted before the final LF | Marker absent during the pause and after disconnect. The reader withheld the batch. | Verified the eight CSVs and wrote the missing manifest. |
+| CSV acknowledgement withheld | CSV matched the pinned bytes. The reader withheld the batch while the marker was absent. | Reused the CSV and wrote the missing manifest. |
+| Manifest acknowledgement withheld | Marker matched the pinned digest and the reader accepted the batch. | Verified the existing batch with zero writes. |
+
+All four replay checks accepted their batches with zero planned writes. The independent verification run accepted all four manifests and all 32 CSVs with 36 GETs and zero writes.
+
+Phase D used seven submissions including the first inconclusive attempt. The six successful runs validated five batches at the original paths. The experiment used 54 directory PUTs and 56 file PUT attempts including the first injection. The results support review of the managed publisher and Delta state design in Step 1.5.2.4. [Experiment 0006](../experiments/0006-managed-files-api-v2-recovery.md#managed-results)
 
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| D.4 | Evaluate the four follow-up cases across three separately approved runs | Verify both manifest cutoffs and reconcile both lost acknowledgements without rewriting the target |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |
@@ -571,4 +591,4 @@ The approved limit is seven one-time submissions including the first inconclusiv
 | 1.5.4 | Run an initial delivery | Verified small synthetic batch |
 | 1.5.5 | Exercise incremental delivery and recovery | Stable identifiers, manifests and counters across retries |
 
-Implementation, provisioning, deployment and execution remain separately approved steps. No managed agricultural delivery has been published.
+Implementation, provisioning, deployment and execution remain separately approved steps. Managed publication evidence covers isolated synthetic diagnostics.

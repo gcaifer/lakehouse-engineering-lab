@@ -100,4 +100,8 @@ Stop on `failed`, `inconclusive`, missing evidence or unexpected counters. Revie
 
 The corrected pilot passed all three roles. The interrupted CSV and marker were absent during the upload pause and after disconnect. Recovery created the missing CSV and marker at the original paths. Independent verification read nine files and accepted the batch with zero writes. [Managed evidence](../milestones/01-synthetic-data-generation.md#phase-d3--csv-pilot-passed)
 
-Use the corrected pilot's pinned plan and verified artifact folder for `follow_up`. The approved budget leaves three separate submissions for that group, one for each role. Use a fresh case directory for each of the two manifest interruptions and two withheld acknowledgements. Require each role to pass before submitting the next.
+## D.4 follow-up result
+
+The follow-up used the corrected pilot's pinned plan and verified artifact folder. Both interrupted manifests were absent at the paused and closed checkpoints. Recovery reused the exact files from both withheld acknowledgement cases and created only the three missing manifests. Independent verification accepted all four batches after 36 GETs and zero writes. [Follow-up evidence](../milestones/01-synthetic-data-generation.md#phase-d4--follow-up-cases-passed)
+
+Phase D used all seven approved submissions. Review the completed evidence in Step 1.5.2.4 before selecting the managed publisher. Preserve the diagnostic objects and private receipts for review.

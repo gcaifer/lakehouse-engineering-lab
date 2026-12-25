@@ -49,7 +49,7 @@ The [guarded v2 run](docs/milestones/01-synthetic-data-generation.md#phase-b6--g
 
 In the [local v2 recovery experiment](docs/experiments/0005-files-api-v2-recovery.md), an independent reader rejected every incomplete delivery. All three interrupted transfers recovered when the simulated receiver discarded incomplete bytes. All six cases that retained a prefix blocked recovery. Both lost acknowledgements were reconciled without rewriting the target.
 
-The managed CSV pilot passed across three Databricks serverless runs. The corrected diagnostic observed the interrupted CSV and completion manifest missing during the upload pause and after disconnect. A later run recovered the batch at the same paths, and an independent reader verified the manifest and all eight CSVs with nine reads and zero writes. The interrupted manifest and lost acknowledgement cases remain pending. [Pilot evidence](docs/milestones/01-synthetic-data-generation.md#phase-d3--csv-pilot-passed)
+The managed Files API v2 experiment passed all five recovery cases across six Databricks runs. The observer found interrupted CSV and manifest targets absent at both checkpoints. Recovery reused exact files after simulated lost acknowledgements, and independent readers accepted all five batches with 45 GETs and zero writes. The results support the storage design review in ADR 0007. [Managed results](docs/experiments/0006-managed-files-api-v2-recovery.md#managed-results)
 
 ## Evaluate Delta source state
 
