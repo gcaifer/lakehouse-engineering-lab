@@ -54,12 +54,19 @@ PYTHON
 
 The [builder](../../src/lakehouse_lab/diagnostics/files_api_recovery_plan.py) checks the retained digest and regenerates the plan offline. The notebook receives only the selected role, group, experiment ID, batch IDs and trusted manifest hashes in a compact specification with a checksum. The checksum detects accidental changes. Anyone able to replace both parameters can compute a new checksum. Limit execution to reviewed requests in the personal workspace.
 
-## D.2 — Managed prerequisites
+## D.2 — Verified workspace artifacts
 
-1. Obtain preflight approval. Confirm personal [Free Edition](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations), available quota and zero additional cost for this [network route](https://docs.databricks.com/aws/en/security/network/serverless-network-security/cost-management). A successful earlier upload leaves the route unresolved. Stop on uncertainty.
-2. Check workspace access, active identity, metastore, managed volume ownership and [required privileges](https://docs.databricks.com/aws/en/volumes/privileges). Keep the existing internal volume isolated from ingestion. Allow only one writer.
-3. Separately approve uploading both reviewed artifacts to a fresh workspace folder under the user's home ending in `lakehouse-engineering-lab/diagnostics/files-api-v2-recovery-<first 12 revision digits>`. Disable overwrite. Verify the exported wheel and notebook source against the retained hashes. Preserve the folder unchanged for all six roles.
-4. Before each approved run, call `build_recovery_submission(artifact_directory=folder, plan=plan, expected_sha256=pin, group=group, role=role)` with the verified `/Users/...` folder, original plan bytes and separately retained digest. The function returns a private request in memory. Keep requests, widget values, run IDs and raw exports out of logs and Git.
+The read-only preflight verified the active identity, metastore, catalog binding and managed volume ownership. The two artifacts from `f29618b` were uploaded with overwrite disabled, then exported for byte and digest comparison. The folder suffix is `lakehouse-engineering-lab/diagnostics/files-api-v2-recovery-f29618bb9823`. Use this folder for all six roles. [Phase D.2 evidence](../milestones/01-synthetic-data-generation.md#phase-d2--workspace-artifacts-verified)
+
+## D.3 preflight
+
+The read-only checks verified workspace access and found zero visible active runs. Databricks documents the fair-use shutdown and concurrent task limit. The published limits do not specify a meter for remaining compute quota. [Free Edition limits](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations)
+
+1. Use the existing personal Free Edition workspace, its serverless environment, its workspace Files API v2 endpoint and its managed volume. The owner confirmed the edition, and Phase B.6 exercised Files API v2 in that workspace. The no-cost Free Edition terms are the cost basis for this scope. Stop if Databricks indicates a charge, upgrade, trial or external cloud resource is required. [Free Edition terms](https://www.databricks.com/legal/databricks-free-edition)
+2. Record the network route as unverified. The general Files API pricing guide distinguishes same-region egress from public-internet and cross-region egress. Workspace and volume metadata alone cannot establish the route. If a Files API charge applies to this Free Edition use, hold the pilot for review. [Databricks networking costs](https://docs.databricks.com/aws/en/security/network/serverless-network-security/cost-management)
+3. Reconfirm the active identity, catalog binding, volume access and the two exported hashes before submission. For the separately approved `pilot` / `inject` run, use the pinned plan and one submission token. Require one serverless task with 300-second run and task timeouts and retries disabled. Let Databricks determine compute availability when it admits the run. A quota rejection leaves the pilot inconclusive. Stop and reconcile the original request before considering further action.
+
+Before each approved run, call `build_recovery_submission(artifact_directory=folder, plan=plan, expected_sha256=pin, group=group, role=role)` with the verified `/Users/...` folder, original plan bytes and separately retained digest. The builder returns a private request in memory. Keep requests, widget values, run IDs and raw exports out of logs and Git.
 
 ## D.3 and D.4 — Interpret each manual run
 

@@ -520,12 +520,21 @@ The first fresh-process check rejected a valid batch because the Phase C launche
 
 All 46 Python files in the built wheel matched local sources. The packaged builder constructed the six requests offline using synthetic inputs. No workspace access, artifact upload or job execution occurred. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains proposed.
 
+### Phase D.2 — Workspace artifacts verified
+
+The active CLI identity owned the development catalog, schema and managed volume. The workspace, catalog, schema and volume matched the AWS metastore. The isolated catalog had a read-write binding for the workspace. Files API v2 accepted a directory metadata request. The profile saw zero active job runs, and the owner confirmed the workspace still showed Free Edition without a visible quota warning.
+
+The reviewed wheel and disabled Notebook 06 from `f29618b` were imported into a fresh workspace folder with overwrite disabled. The folder contained exactly two objects. The exported wheel (81,914 bytes) and Python notebook (1,801 bytes) matched the local artifacts byte for byte and matched the retained SHA-256 digests. No Phase D job was submitted.
+
+### Phase D.3 — Revised preflight
+
+The revised preflight uses the Free Edition terms as the cost basis for Files API v2 on the existing personal workspace and managed volume. The actual route and remaining compute quota are still unknown. The first pilot submission requires separate execution approval. It checks compute availability and stops on any quota rejection, charge notice or other failure. [Preflight details](../runbooks/files-api-v2-recovery.md#d3-preflight)
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| D.2 | Check managed prerequisites and separately approve artifact upload | Confirm cost, quota, identity and access. Verify exported wheel and notebook hashes. |
-| D.3 | Pilot one interrupted CSV | Check visibility, recovery at the original paths and independent verification in three runs |
+| D.3 | Pilot one interrupted CSV | Check visibility, recover at the original paths and verify the batch independently in three separately approved runs |
 | D.4 | Evaluate the four follow-up cases after pilot approval | Verify both manifest cutoffs and reconcile both lost acknowledgements without rewriting the target |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
