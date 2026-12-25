@@ -49,7 +49,7 @@ The [guarded v2 run](docs/milestones/01-synthetic-data-generation.md#phase-b6--g
 
 In the [local v2 recovery experiment](docs/experiments/0005-files-api-v2-recovery.md), an independent reader rejected every incomplete delivery. All three interrupted transfers recovered when the simulated receiver discarded incomplete bytes. All six cases that retained a prefix blocked recovery. Both lost acknowledgements were reconciled without rewriting the target. Managed interruption behavior remains untested.
 
-The [Phase D diagnostic](docs/runbooks/files-api-v2-recovery.md) separates fault injection, recovery and read-only verification. Offline tests exercised five synthetic deliveries and checked each one in a fresh reader process. [Notebook 06](notebooks/diagnostics/06_files_api_v2_recovery.py) defaults to disabled. Managed preflight and the [interrupted CSV pilot](docs/experiments/0006-managed-files-api-v2-recovery.md) await separate approvals.
+The Phase D diagnostic separates fault injection, recovery and read-only verification. Offline tests exercised five synthetic deliveries and checked each one in a fresh reader process. The verified wheel and disabled Notebook 06 are in the personal Free Edition workspace. The interrupted CSV pilot awaits separate execution approval. [Recovery runbook](docs/runbooks/files-api-v2-recovery.md)
 
 ## Evaluate Delta source state
 

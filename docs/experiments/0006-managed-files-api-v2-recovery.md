@@ -44,7 +44,7 @@ Review each run before requesting approval for the next. Start the follow-up gro
 
 ## Cost and operational limits
 
-Before any managed step, confirm the personal [Free Edition](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations) workspace, available quota and zero additional cost. The upload API is in Public Preview. [Network charges](https://docs.databricks.com/aws/en/security/network/serverless-network-security/cost-management) depend on routing. Phase B.6 could not establish the route or remaining quota. Stop if cost is uncertain or quota is unavailable.
+The revised preflight uses the Free Edition terms as the cost basis and checks compute availability through a single authorized pilot submission. Phase D.2 verified the workspace artifacts. The remaining compute quota and actual network route are unknown. The upload API is in Public Preview. [Pilot preflight](../runbooks/files-api-v2-recovery.md#d3-preflight)
 
 Check workspace access, volume ownership and [privileges](https://docs.databricks.com/aws/en/volumes/privileges) for catalog and schema use and volume reads and writes. Separately approve uploading the reviewed wheel and notebook to a fresh workspace folder with overwrite disabled. Verify both exported SHA-256 digests before requesting execution.
 
