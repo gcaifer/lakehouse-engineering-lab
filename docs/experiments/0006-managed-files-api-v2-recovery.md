@@ -1,6 +1,6 @@
 # Experiment 0006 — Managed Files API v2 recovery
 
-**Phase D · CSV pilot passed.** Three separate Databricks runs observed the interrupted CSV, recovered the batch at the original paths and verified all eight CSVs against the trusted manifest. Four follow-up cases remain. [Phase D.3 evidence](../milestones/01-synthetic-data-generation.md#phase-d3--csv-pilot-passed)
+**Phase D · Managed experiment complete.** All five cases passed after the diagnostic learned to classify the workspace's missing-file response. The first injection remains inconclusive. [Managed results](#managed-results)
 
 ## Decision to inform
 
@@ -54,7 +54,7 @@ The approved budget is seven separately approved one-time submissions, including
 
 The five-case matrix allows 45 parent directory PUTs and 48 file PUTs, including three partial requests. The five complete fixtures total 23,115 bytes. The first inconclusive injection adds nine directory PUTs and eight file PUT attempts to the experiment total. The resulting limits are 54 directory PUTs and 56 file PUT attempts. These counts exclude artifact uploads, authentication, reads and protocol overhead.
 
-The first injection and successful pilot consumed four submissions. Phase D.4 has three remaining one-time submissions for injection, recovery and independent verification.
+The experiment used all seven approved submissions. The first was inconclusive. Six successful runs covered injection, recovery and independent verification across the two groups.
 
 ## Evidence and stop conditions
 
@@ -65,6 +65,12 @@ The first injection and successful pilot consumed four submissions. Phase D.4 ha
 | Inconclusive | A sample is missing, a response is ambiguous, a guard fails, a timeout occurs or Jobs records another attempt. Stop and review before any further action. |
 
 Report only case, role, checkpoint, byte state, HTTP status, digest match, reader verdict, request counts, elapsed time and sanitized error category. Keep identifiers, URLs, headers, bodies and exception text private. Cleanup requires separate approval. A pass establishes sampled behavior only. It cannot prove the server received a prefix, rule out transient visibility between reads or establish multi-writer safety.
+
+## Managed results
+
+The same pinned plan and corrected artifacts were used throughout the six successful runs. The observer saw the interrupted CSV and both interrupted manifests absent during the pause and after disconnect. Each batch finished at its original paths in a later run. When the transport withheld a successful acknowledgement, recovery verified and reused the exact target. All five replays planned zero further writes.
+
+The independent readers accepted all five batches with 45 GETs and zero PUTs. The six successful runs recorded 45 directory PUTs and 48 file PUT attempts. With the initial inconclusive injection, the experiment used 54 directory PUTs and 56 file PUT attempts. The route and any transient visibility between samples remain unverified. The results cover one writer and synthetic fixtures. Step 1.5.2.4 will review the storage design using this evidence. [CSV pilot](../milestones/01-synthetic-data-generation.md#phase-d3--csv-pilot-passed) · [Follow-up evidence](../milestones/01-synthetic-data-generation.md#phase-d4--follow-up-cases-passed)
 
 ## Phase D.1 implementation
 
