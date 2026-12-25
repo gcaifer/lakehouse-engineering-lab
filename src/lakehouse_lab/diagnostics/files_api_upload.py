@@ -33,6 +33,7 @@ _ERROR_CATEGORIES = {
     "ALREADY_EXISTS": "already_exists",
     "FILE_ALREADY_EXISTS": "already_exists",
     "RESOURCE_ALREADY_EXISTS": "already_exists",
+    "NOT_FOUND": "not_found",
     "RESOURCE_DOES_NOT_EXIST": "not_found",
     "REQUEST_LIMIT_EXCEEDED": "rate_limited",
 }

@@ -530,11 +530,24 @@ The reviewed wheel and disabled Notebook 06 from `f29618b` were imported into a 
 
 The revised preflight uses the Free Edition terms as the cost basis for Files API v2 on the existing personal workspace and managed volume. The actual route and remaining compute quota are still unknown. The first pilot submission requires separate execution approval. It checks compute availability and stops on any quota rejection, charge notice or other failure. [Preflight details](../runbooks/files-api-v2-recovery.md#d3-preflight)
 
+### Phase D.3 — First injection inconclusive
+
+Databricks admitted one serverless task. The run took 30.705 seconds and recorded attempt 0 with no repairs. The diagnostic took 6.540 seconds. It created nine parent directories, created and verified seven synthetic CSVs, and attempted the eighth PUT with a 111-byte prefix of a 222-byte body. The observer received HTTP 404 while the upload was paused. The notebook reported `inconclusive` with category `unclassified` before recording a checkpoint.
+
+A read-only check after disconnect returned HTTP 200 for metadata on each of the seven earlier CSVs and both target parents. The interrupted CSV and manifest both returned HTTP 404 with JSON error code `NOT_FOUND`. This confirms the observed post-disconnect state. The paused checkpoint remains inconclusive and recovery was deferred.
+
+The local fix recognizes `NOT_FOUND` alongside `RESOURCE_DOES_NOT_EXIST`. A missing-file result still depends on HTTP 404, verified bytes at a known-good path and a successful parent-directory metadata request. The new offline coverage reproduced the inconclusive result before the fix, then passed the full simulated matrix with both response codes. Negative cases cover an unverified control file, a missing parent and a contradictory HTTP status. [Databricks API error codes](https://docs.databricks.com/api/workspace/errors)
+
+| Corrected local artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `lakehouse_lab-0.1.0-py3-none-any.whl` | 81,923 | `a7e008ed6563e8bf2911a0ab18ea233c6a0d362fd749287a560adca85d420f87` |
+| `06_files_api_v2_recovery.py` | 1,801 | `74e77a22e23ae723f67783d5bcd52d160b6a15c981ab562612be2bb8d1cd49f6` |
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| D.3 | Pilot one interrupted CSV | Check visibility, recover at the original paths and verify the batch independently in three separately approved runs |
+| D.3 | Review and repeat the interrupted CSV pilot with the corrected wheel | Approve the revised run budget and artifact upload. Check visibility, recover at the original paths and verify the batch independently in three separately approved runs. |
 | D.4 | Evaluate the four follow-up cases after pilot approval | Verify both manifest cutoffs and reconcile both lost acknowledgements without rewriting the target |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |

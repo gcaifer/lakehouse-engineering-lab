@@ -90,6 +90,7 @@ class Volume:
         self.wires = []
         self.policy = "discard"
         self.paused = False
+        self.missing_file_code = "RESOURCE_DOES_NOT_EXIST"
 
     def connection(self, host, *, timeout, context):
         assert host == "fixture.cloud.databricks.com" and 0 < timeout <= 10
@@ -126,7 +127,7 @@ class Volume:
             return 200, json.dumps(dict(contents=entries)).encode()
         if path.exists():
             return 200, path.read_bytes()
-        return 404, b'{"error_code":"RESOURCE_DOES_NOT_EXIST"}'
+        return 404, json.dumps({"error_code": self.missing_file_code}).encode()
 
 
 @pytest.fixture
@@ -191,7 +192,11 @@ def snapshot(root):
     }
 
 
-def test_six_submissions_and_five_independent_readers(volume, requests, monkeypatch):
+@pytest.mark.parametrize("missing_file_code", ["RESOURCE_DOES_NOT_EXIST", "NOT_FOUND"])
+def test_six_submissions_and_five_independent_readers(
+    volume, requests, monkeypatch, missing_file_code
+):
+    volume.missing_file_code = missing_file_code
     for group in plans.GROUPS:
         injections = run(requests, "inject", group)
         assert [row["case"] for row in injections] == list(plans.GROUPS[group])
@@ -300,6 +305,40 @@ def test_repeated_injection_stops_before_writes(volume, requests):
     assert row["error_category"] == "occupied_root"
     assert row["counts"]["directory_put"] == row["counts"]["file_put"] == 0
     assert before == snapshot(volume.root)
+
+
+@pytest.mark.parametrize(
+    "status,control_verified,parent_accessible,category,head_count",
+    [
+        (404, False, True, "not_found", 0),
+        (404, True, False, "directory", 1),
+        (403, True, True, "not_found", 0),
+    ],
+)
+def test_not_found_requires_http_404_control_file_and_parent(
+    volume, requests, status, control_verified, parent_accessible, category, head_count
+):
+    params = requests["pilot", "inject"]
+    experiment, role, (case,) = plans.parse_run(params["spec"], params["checksum"])
+    store = transport.Files(
+        "https://fixture.cloud.databricks.com",
+        lambda: "Bearer private",
+        transport.monotonic() + 60,
+        experiment,
+        case,
+        role,
+    )
+
+    def reply(method, path, body):
+        if method == "HEAD":
+            return (200 if parent_accessible else 404), b""
+        return status, b'{"error_code":"NOT_FOUND","message":"private detail"}'
+
+    volume.reply = reply
+    with pytest.raises(transport.Uncertain, match=f"^{category}$"):
+        store.get(case.marker, control_verified=control_verified)
+    assert store.counts == dict(directory_put=0, file_put=0, get=1, head=head_count)
+    assert all(wire.closed for wire in volume.wires)
 
 
 @pytest.mark.parametrize(
