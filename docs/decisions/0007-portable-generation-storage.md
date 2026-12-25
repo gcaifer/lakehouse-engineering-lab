@@ -1,6 +1,6 @@
 # ADR 0007 — Portable generation and managed storage
 
-**Status — Proposed.** Step 1.5.2.2f rules out direct exclusive writes to final volume paths. [Experiment 0003](../experiments/0003-delta-state.md) demonstrated single-writer Delta state recovery across serverless runs. The managed publisher remains undecided. [ADR 0003](0003-immutable-batch-publication.md), [ADR 0004](0004-persistent-source-state.md) and [ADR 0005](0005-generation-coordination-and-recovery.md) still govern local execution.
+**Status — Accepted for the single-writer Databricks Free Edition lab.** Use Files API v2 for immutable publication to a managed volume and one managed Delta table for source state. The two adapters require implementation and integrated recovery validation before job deployment. Local execution follows [ADR 0003](0003-immutable-batch-publication.md), [ADR 0004](0004-persistent-source-state.md) and [ADR 0005](0005-generation-coordination-and-recovery.md).
 
 ## Context
 
@@ -8,31 +8,33 @@
 
 [Experiment 0002](../experiments/0002-managed-publication.md) verified a completed delivery in a separate serverless execution. Closing an incomplete CSV or manifest left a prefix that blocked an exclusive retry. The reader even accepted one incomplete marker because only the trailing newline was absent. A saved reservation lets the driver regenerate exact bytes, but it cannot free an occupied final name.
 
-## Proposed decision
+## Decision
 
 Keep one Python generator and one [coordinator](../../src/lakehouse_lab/generation/coordinator.py). The local entry point already injects the repository and publisher through the [storage protocols](../../src/lakehouse_lab/generation/storage.py).
 
-| Responsibility | Local implementation | Proposed Databricks implementation |
+| Responsibility | Local implementation | Selected Databricks implementation |
 | --- | --- | --- |
 | Source state repository | Private JSON snapshot and state | One managed Delta table |
-| Batch publisher | Hard-link installation | Managed volume adapter with verified, create-only writes |
+| Batch publisher | Hard-link installation | Workspace Files API v2 with `overwrite=false`, exact readback and the control manifest written last |
 | Temporary staging | Caller-supplied staging root | Fresh directory on the ephemeral driver |
 | Verification | Independent manifest and CSV reader | Reuse the reader and compare exact manifest bytes with the recorded digest |
 
 The repository initializes a source, loads its state and references, reserves identifiers and advances verified work. The publisher installs a prepared batch and supports verification by batch UUID, including the original manifest digest. Keep the existing CLI and Python API working without Spark. Supply the Spark session, storage paths and workspace configuration through a thin execution layer. Share validation, generation, anomaly injection and serialization across environments.
 
+The workspace Files API v2 upload remains in Public Preview. Use verified TLS and scoped runtime OAuth for the selected endpoint. Bound requests and validate the configured volume root and each relative delivery path. Confirm the no-cost Free Edition entitlement for the planned workspace and use before managed validation. Public or cross-region network charges require a fresh cost review. [Files API v2 upload](https://docs.databricks.com/api/files/v2/upload-file) · [Free Edition terms](https://www.databricks.com/legal/databricks-free-edition) · [Networking costs](https://docs.databricks.com/aws/en/security/network/serverless-network-security/cost-management)
+
 ### Publication and recovery
 
 Preserve [CSV contract 1.0.0](../contracts/csv-source-contract.md) and one writer per source. Hold the delivery root stable. Persist the request UUID, normalized configuration, resolved metadata and clean ranges before staging. A lost driver can regenerate the batch from that reservation and the clean references.
 
-1. Prepare the CSVs and inventory on the driver. Install each complete part under its final relative path without overwriting any existing file. Reuse only exact matches.
+1. Prepare the CSVs and inventory on the driver. Install each complete part under its final relative path with a create-only PUT. Compare stored length and SHA-256 with the prepared inventory. On a conflict or uncertain response, read the exact target before deciding whether it can be reused. Reuse exact matches and stop on partial, different, or unclassified evidence.
 2. Verify the published parts before installing `control/<batch_id>.json` last. Consumers discover only these manifests and verify the entire batch. Ingestion owns its processing history.
 3. Verify the published delivery against the prepared inventory and canonical manifest bytes. Commit the source transition only after verification.
 4. On a retry, reconcile any existing files and manifest against the pending request. If publication succeeded before the state commit, finish the transition once. If the commit outcome is unknown, reload state. For completed requests, check the original manifest digest and delivery, then return the original revision. Stop on missing or conflicting committed evidence.
 
-Volume writes and Delta commits are separate operations. A transaction on the state table cannot roll back a CSV upload. Recovery must cover the gap between these operations.
+Volume writes and Delta commits are separate operations. A verified manifest can be visible while the reservation is still pending. Recovery must reconcile the complete immutable delivery, advance the same reservation once, and verify the original manifest digest on later replays.
 
-### Proposed state model
+### State model
 
 Start with one logical row per source in `metadata.generator_source_state`. Store the source identity, format version, reference JSON and digest, clean counters, last batch UUID, pending reservation, completed-request history, state digest and update timestamp. Keep two counters with distinct meanings.
 
@@ -43,20 +45,21 @@ Start with one logical row per source in `metadata.generator_source_state`. Stor
 | Complete A | 2 | 1 | None |
 | Replay A | 2 | 1 | None |
 
-Guard updates by source, expected transition version and pending identity or absence. Verify the outcome and reload on stale or ambiguous writes. Serialize initialization and reject duplicate source rows. A completion must update counters, history, last batch, revision and pending status in one statement. [Delta transaction guarantees](https://docs.databricks.com/aws/en/lakehouse/acid) make this single-table design attractive. The growing history increases read and rewrite costs. Measure those costs before expanding the workload.
+Guard updates by source, expected transition version and pending identity or absence. Verify the outcome and reload on stale or ambiguous writes. Serialize initialization and reject duplicate source rows. A completion updates counters, history, last batch, revision and pending status in one statement. Databricks documents single-table SQL statements as atomic transactions. The completed-request history grows over time, so measure its read and rewrite costs before expanding the workload. [Delta transaction guarantees](https://docs.databricks.com/aws/en/lakehouse/acid)
 
-## Alternatives and evidence needed
+## Alternatives considered
 
-| Candidate | Trade-off and next decision |
+| Candidate | Outcome |
 | --- | --- |
 | Python exclusive creation at final names | Rejected for this design. Duplicate rejection and reuse of identical files passed. All three shortened files blocked a retry. |
-| Files API single-request upload | [Version 3](https://docs.databricks.com/api/files/v3/upload-file) supports `If-None-Match: *`. [Version 2](https://docs.databricks.com/api/files/v2/upload-file) requires explicit `overwrite=false` to prevent replacement. Neither condition alone proves how interrupted transfers appear to readers. |
+| Files API single-request upload | Select workspace v2 with explicit `overwrite=false`. The managed runs showed conflicting writes preserved the existing file and interrupted transfers recovered at the original paths. The regional v3 upload received HTTP 403. |
 | Temporary file and move | [Databricks documents a copy followed by deletion](https://docs.databricks.com/aws/en/dev-tools/databricks-utils#mv). This cannot establish atomic installation. |
 | Immutable attempt directories and a Delta readiness registry | A failed attempt could be abandoned under a unique name. Consumers would need table access and a committed pointer to the verified attempt. This changes CSV paths and discovery, requires orphan handling and needs a separate contract decision. |
 | Mutable JSON on a volume | Small and portable, but initialization requires a different primitive and replacement durability is unresolved. |
 | Immutable JSON snapshots | Avoid mutable replacement, but require safe creation, ordered transitions and selection of the latest complete state. Reconsider if Delta is infeasible. |
+| One managed Delta table | Selected. Guarded single-table transitions preserved the reservation across separate serverless runs. Initialization uses the single-writer constraint. |
 
-### Recommended publication follow-up
+## Evidence and limits
 
 [Experiment 0004](../experiments/0004-files-api-publication.md) simulated conditional single-request uploads at the existing manifest paths. All three interruptions recovered when the receiver discarded partial requests. Both policies that retained prefixes blocked retries. The [API reference](https://docs.databricks.com/api/files/v3/upload-file) documents create-only requests. The [volume guide](https://docs.databricks.com/aws/en/volumes/files-api/) requires a regional hostname and warns about transfer charges.
 
@@ -70,10 +73,13 @@ The [guarded v2 run](../milestones/01-synthetic-data-generation.md#phase-b6--gua
 
 The managed Files API v2 experiment passed five single-writer cases. Three interrupted uploads left absent targets at the observed checkpoints. Two withheld acknowledgements reconciled by verifying the exact stored files. Independent runs accepted all five batches after recovery at the original paths. The first injection stopped on an unclassified 404 and remains inconclusive. [Managed results](../experiments/0006-managed-files-api-v2-recovery.md#managed-results)
 
-Step 1.5.2.4 will weigh this evidence alongside the Delta state experiment before selecting both implementations. The samples cover one writer and small synthetic fixtures. Visibility between checkpoints and the actual network route remain unverified. Review the registry alternative if future integration reveals a visible prefix or blocked recovery. A source state table alone cannot make a partial marker safe for a consumer that discovers files directly.
+The Delta state experiment completed a previously reserved increment in a separate serverless run and matched a locally reconstructed final state digest. The state test used temporary driver deliveries. The publication test used durable volume files without the state repository. Integration must exercise both in the same workflow. [Delta state results](../experiments/0003-delta-state.md)
 
-## Acceptance conditions
+The samples cover one writer and small synthetic fixtures. Visibility between checkpoints, behavior at larger payloads and the actual network route remain unverified. Revisit the publication design if the integrated test exposes a visible prefix, blocked recovery or a cost outside the Free Edition scope.
 
-- **Publication experiment.** For a new candidate, repeat duplicate and conflicting writes, interrupted transfers of both parts and markers, reader visibility checks, lost-response retries and independent verification. After interruption, require either an absent destination that a retry can create or the exact complete content that a retry can verify and reuse. Reject a visible partial delivery or recovery that silently replaces immutable content.
-- **Delta experiment.** In a bounded Free Edition test, verify initialization, stale updates, duplicate detection, lost responses, cross-execution recovery and the cost of state operations. Require a zero-additional-cost path. Keep the single-writer constraint.
-- **Review.** Record the results and select or revise both implementations before accepting this ADR. Preserve the local regression suite, test both interfaces with injected failures and verify the integrated workflow before deploying a generator job.
+## Implementation and integration acceptance
+
+- **Publisher.** Exercise the shared contract against duplicate and conflicting targets, missing parts, interrupted CSV and manifest uploads, and uncertain responses. Require exact readback, manifest-last publication and fail-closed verification of committed deliveries.
+- **State repository.** Exercise serialized initialization, duplicate and corrupt state rows, stale versions, conflicting reservations and ambiguous commit responses. A retry of the same pending request must reuse its identifier ranges. A completed retry must return the original revision.
+- **Cross-execution recovery.** In a bounded, separately approved Free Edition test, stop after the complete manifest is visible and before the source-state commit. Start a fresh execution with the same request identity and discarded staging. Verify the delivery, preserve the existing files without a PUT, commit exactly one state transition, and confirm a later replay returns the recorded revision. Verify that a conflicting published file blocks the transition.
+- **Deployment gate.** Preserve the local regression suite and confirm the integrated workflow, the single-writer controls and the zero-additional-cost operating scope before deploying the manual generator job.

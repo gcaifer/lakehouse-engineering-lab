@@ -23,11 +23,11 @@ A source observation will describe a trait measured on a plot on a date. For exa
 
 See [the local publication decision](../decisions/0003-immutable-batch-publication.md). Begin ingestion with manual batch runs and safe reruns. Keep staging and checkpoints outside the published path. Verify storage completion semantics before enabling discovery. Evaluate arrival triggers only after testing duplicate delivery and retries.
 
-## Proposed Databricks storage architecture
+## Databricks storage architecture
 
 The development catalog, metadata schema and internal diagnostic volume exist. The [filesystem experiment](../experiments/0001-databricks-filesystem-compatibility.md) supports driver-local staging. The managed volume denied the hard link used to install both new state documents and published files.
 
-The [coordinator](../../src/lakehouse_lab/generation/coordinator.py) uses two [storage interfaces](../../src/lakehouse_lab/generation/storage.py). The local entry point supplies a JSON state store and a hard-link publisher. The dashed paths show the proposed Databricks integration. The [exclusive publication experiment](../experiments/0002-managed-publication.md) verified the complete volume delivery across runs but found that interrupted writes blocked retries. [ADR 0007](../decisions/0007-portable-generation-storage.md) leaves the managed publisher open pending a safer alternative. Delta state still needs validation.
+The coordinator uses two storage interfaces. The local entry point supplies a JSON state store and a hard-link publisher. The selected Databricks adapters use one managed Delta state table and create-only Files API v2 writes to a managed volume. The dashed paths show integration work still to be implemented. The two adapters passed separate experiments and need an end-to-end recovery test. [Coordinator](../../src/lakehouse_lab/generation/coordinator.py) · [Storage interfaces](../../src/lakehouse_lab/generation/storage.py) · [ADR 0007](../decisions/0007-portable-generation-storage.md)
 
 ```mermaid
 flowchart TD
@@ -40,7 +40,8 @@ flowchart TD
     G --> S[Stage CSVs and prepare inventory]
     S --> P[Batch publisher]
     P --> Local[Local hard-link publication]
-    P -.-> Volume[Managed landing volume]
+    P -.-> API[Files API v2 create-only writes]
+    API -.-> Volume[Managed landing volume]
     Local --> V[Verify control manifest and CSVs]
     Volume -.-> V
     V -->|Advance verified request| R

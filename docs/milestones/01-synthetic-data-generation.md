@@ -580,11 +580,14 @@ All four replay checks accepted their batches with zero planned writes. The inde
 
 Phase D used seven submissions including the first inconclusive attempt. The six successful runs validated five batches at the original paths. The experiment used 54 directory PUTs and 56 file PUT attempts including the first injection. The results support review of the managed publisher and Delta state design in Step 1.5.2.4. [Experiment 0006](../experiments/0006-managed-files-api-v2-recovery.md#managed-results)
 
+### Step 1.5.2.4 — Managed storage design accepted
+
+The approved single-writer design uses Files API v2 create-only writes for immutable batches and one managed Delta table for source reservations and progress. The publication and state experiments passed separately. Step 1.5.2.7 must demonstrate that a new execution can verify a durable batch published before its Delta commit, preserve the files and complete the original reservation exactly once. The accepted decision covers the personal Free Edition lab. [ADR 0007](../decisions/0007-portable-generation-storage.md) · [Architecture](../architecture/overview.md#databricks-storage-architecture)
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |
 | 1.5.3 | Configure and deploy the manual generator job | Validated development bundle and deployed settings |
