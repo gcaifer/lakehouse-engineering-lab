@@ -58,7 +58,7 @@ The [builder](../../src/lakehouse_lab/diagnostics/files_api_recovery_plan.py) ch
 
 The read-only preflight verified the active identity, metastore, catalog binding and managed volume ownership. The two artifacts from `f29618b` were uploaded with overwrite disabled, then exported for byte and digest comparison. That revision-specific folder holds the artifacts used for the first injection. [Phase D.2 evidence](../milestones/01-synthetic-data-generation.md#phase-d2--workspace-artifacts-verified)
 
-The first injection stopped when the observer received an unclassified 404. For a separately approved replacement pilot, use a fresh plan and revision-specific folder for the corrected wheel and notebook. The previous root, token and artifacts belong to the inconclusive run. Review the experiment budget to account for the additional submission and writes. [Phase D.3 evidence](../milestones/01-synthetic-data-generation.md#phase-d3--first-injection-inconclusive)
+The first injection stopped when the observer received an unclassified 404. The replacement pilot used a fresh plan and the corrected artifacts from `d952194`. Both corrected exports matched the reviewed hashes. The initial root, token and artifacts belong to the inconclusive attempt. [First injection](../milestones/01-synthetic-data-generation.md#phase-d3--first-injection-inconclusive)
 
 ## D.3 preflight
 
@@ -95,3 +95,9 @@ For a missing file, require HTTP 404 with `NOT_FOUND` or `RESOURCE_DOES_NOT_EXIS
 Require one successful task on attempt 0, no repairs, the expected role and cases, printed status `passed`, and null error categories. Check the notebook output separately from its source. The diagnostic budget is 240 seconds per role with 300-second task and run limits. The successful matrix allows 45 directory PUTs and 48 file PUTs including the three interrupted requests.
 
 Stop on `failed`, `inconclusive`, missing evidence or unexpected counters. Review any uncertain submission against the original token. Never substitute a fresh plan or rerun blindly. Preserve all diagnostic objects until cleanup is approved. These samples cannot establish atomic visibility between reads or safety with concurrent writers.
+
+## D.3 pilot result
+
+The corrected pilot passed all three roles. The interrupted CSV and marker were absent during the upload pause and after disconnect. Recovery created the missing CSV and marker at the original paths. Independent verification read nine files and accepted the batch with zero writes. [Managed evidence](../milestones/01-synthetic-data-generation.md#phase-d3--csv-pilot-passed)
+
+Use the corrected pilot's pinned plan and verified artifact folder for `follow_up`. The approved budget leaves three separate submissions for that group, one for each role. Use a fresh case directory for each of the two manifest interruptions and two withheld acknowledgements. Require each role to pass before submitting the next.

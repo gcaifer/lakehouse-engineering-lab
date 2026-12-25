@@ -543,12 +543,27 @@ The local fix recognizes `NOT_FOUND` alongside `RESOURCE_DOES_NOT_EXIST`. A miss
 | `lakehouse_lab-0.1.0-py3-none-any.whl` | 81,923 | `a7e008ed6563e8bf2911a0ab18ea233c6a0d362fd749287a560adca85d420f87` |
 | `06_files_api_v2_recovery.py` | 1,801 | `74e77a22e23ae723f67783d5bcd52d160b6a15c981ab562612be2bb8d1cd49f6` |
 
+### Phase D.3 — CSV pilot passed
+
+The corrected artifacts from `d952194` were uploaded to a fresh workspace folder with overwrite disabled. Both exports matched the local bytes and digests. A new pinned plan supplied the same batch inventory and trusted manifest digest to three separately submitted serverless runs. All three reported success on attempt 0 with no repairs. The notebook output was verified separately from the exported source.
+
+| Role | Run time | Diagnostic time | Directory PUTs | File PUT attempts | File and listing GETs | Directory HEADs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Injection | 33.148 s | 9.280 s | 9 | 8 | 22 | 4 |
+| Recovery | 28.405 s | 6.371 s | 0 | 2 | 31 | 3 |
+| Read-only verification | 26.321 s | 2.262 s | 0 | 0 | 9 | 0 |
+
+- The injection interrupted the last CSV after 111 of 222 bytes. At both the paused and closed checkpoints, the observer verified the directory access and found the interrupted CSV and completion marker absent. The reader withheld the batch at both checkpoints. The seven earlier CSVs matched the expected bytes.
+- The recovery run started from the same incomplete state. It verified the existing CSVs, created the eighth CSV, and wrote the completion manifest last. Its replay check accepted the completed batch and planned zero further writes.
+- The separate verification run returned HTTP 200 for the marker and all eight CSVs, matched the trusted digest, and accepted the completed batch with zero writes.
+
+The approved limit is seven one-time submissions including the first inconclusive injection. Four have been used. The remaining three cover the manifest interruptions and lost acknowledgements. The pilot establishes sampled visibility and single-writer CSV recovery for this case. Continuous visibility between checkpoints, manifest interruption behavior and the actual network route remain unverified. [Recovery runbook](../runbooks/files-api-v2-recovery.md#d3-pilot-result)
+
 ### Remaining work
 
 | Step | Scope | Evidence required |
 | --- | --- | --- |
-| D.3 | Review and repeat the interrupted CSV pilot with the corrected wheel | Approve the revised run budget and artifact upload. Check visibility, recover at the original paths and verify the batch independently in three separately approved runs. |
-| D.4 | Evaluate the four follow-up cases after pilot approval | Verify both manifest cutoffs and reconcile both lost acknowledgements without rewriting the target |
+| D.4 | Evaluate the four follow-up cases across three separately approved runs | Verify both manifest cutoffs and reconcile both lost acknowledgements without rewriting the target |
 | 1.5.2.4 | Review ADR 0007 | Select or revise both storage mechanisms using the evidence |
 | 1.5.2.5–6 | Implement the selected publisher and state repository | Shared contract tests and injected failure cases |
 | 1.5.2.7 | Validate integration | Independent verification and recovery across serverless runs |
