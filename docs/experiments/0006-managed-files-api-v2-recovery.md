@@ -1,6 +1,6 @@
 # Experiment 0006 — Managed Files API v2 recovery
 
-**Phase D · Offline implementation verified.** The [runbook](../runbooks/files-api-v2-recovery.md) covers local reproduction and the remaining managed steps. No managed recovery run has taken place. [ADR 0007](../decisions/0007-portable-generation-storage.md) remains proposed.
+**Phase D · First injection inconclusive.** A managed run interrupted a CSV upload and stopped at an unclassified HTTP 404. A read-only follow-up confirmed the seven earlier CSVs were present and the interrupted file and marker were absent after disconnect. Recovery has yet to run. [Phase D.3 evidence](../milestones/01-synthetic-data-generation.md#phase-d3--first-injection-inconclusive)
 
 ## Decision to inform
 
@@ -39,7 +39,7 @@ Review each run before requesting approval for the next. Start the follow-up gro
 - Keep a private plan under ignored `tmp/` with the reviewed revision, artifact hashes, fixed configuration, UTC timestamp, experiment and batch UUIDs, expected paths, sizes and SHA-256 digests. Compute these offline. Pin the same plan across runs. Never learn the trusted digest from the remote marker.
 - Derive paths beneath `diagnostics/files_api_v2_recovery/<experiment_uuid>/<case>/` in the existing `lakehouse_lab_dev.metadata.generator_internal` volume. Validate UUID4 values and allowlist roles and cases. Accept no caller-supplied host, token or storage path. Keep diagnostic files outside ingestion discovery.
 - Use only workspace [v2 file PUTs](https://docs.databricks.com/api/files/v2/upload-file) with explicit `overwrite=false`. For completed requests, require 204 or a [recognized already-exists 409](../runbooks/files-api-upload.md#what-the-check-does) followed by exact readback. Reuse matching files without a PUT. Never overwrite, rename, truncate or delete a destination.
-- Use fresh, query-free [GETs](https://docs.databricks.com/api/files/v2/download-file) with cache revalidation and bounded response sizes. Require 200 and compare length and digest. Count a recognized missing-file 404 as absence only after checking the parent and reading a known good CSV. Treat other errors as uncertain.
+- Use fresh, query-free [GETs](https://docs.databricks.com/api/files/v2/download-file) with cache revalidation and bounded response sizes. Require 200 and compare length and digest. Count HTTP 404 with `NOT_FOUND` or `RESOURCE_DOES_NOT_EXIST` as absence only after reading a known-good CSV and checking the target's parent. Treat other responses as uncertain. [Databricks API error codes](https://docs.databricks.com/api/workspace/errors)
 - Withhold delivery if the marker is absent. Check its raw digest before following any listed path. Use the [existing verifier](../../src/lakehouse_lab/generation/local_storage.py) on the downloaded snapshot to check identity, paths, metadata, counts and checksums. Never repair a batch under an existing marker.
 
 ## Cost and operational limits
@@ -53,6 +53,8 @@ Reuse the [runtime checks](../../src/lakehouse_lab/diagnostics/files_api_runtime
 Use at most six separately approved [one-time submissions](https://docs.databricks.com/api/jobs/v2/submit-run), one [environment 6](https://docs.databricks.com/aws/en/release-notes/serverless/environment-version/six) task at a time, with 300-second task and run timeouts. No saved job, schedule or trigger. Keep one private idempotency token per submission and reconcile uncertain submissions before proceeding. Set `max_retries=0`, `retry_on_timeout=false` and [disable auto-optimization](https://docs.databricks.com/aws/en/jobs/run-serverless-jobs). Require [execution and repair counters](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) of 1 and 0 before authentication.
 
 Across both groups allow at most 45 parent directory PUTs and 48 file PUTs, including three partial requests. The five complete fixtures total 23,115 bytes. These limits exclude artifact uploads, authentication, reads and protocol overhead. They cannot establish cost.
+
+The first injection consumed one submission, nine directory PUTs and eight file PUT attempts. A fresh pilot and full six-run matrix would exceed the original experiment budget by one submission and those writes. Review the revised budget before any replacement run.
 
 ## Evidence and stop conditions
 

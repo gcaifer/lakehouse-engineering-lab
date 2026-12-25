@@ -47,9 +47,9 @@ The local OAuth session and the [serverless directory check](docs/runbooks/files
 
 The [guarded v2 run](docs/milestones/01-synthetic-data-generation.md#phase-b6--guarded-v2-execution) created one synthetic CSV on Databricks with `overwrite=false`. The endpoint rejected an identical duplicate and a same-length conflict. All three reads matched the original 138 bytes by size and SHA-256.
 
-In the [local v2 recovery experiment](docs/experiments/0005-files-api-v2-recovery.md), an independent reader rejected every incomplete delivery. All three interrupted transfers recovered when the simulated receiver discarded incomplete bytes. All six cases that retained a prefix blocked recovery. Both lost acknowledgements were reconciled without rewriting the target. Managed interruption behavior remains untested.
+In the [local v2 recovery experiment](docs/experiments/0005-files-api-v2-recovery.md), an independent reader rejected every incomplete delivery. All three interrupted transfers recovered when the simulated receiver discarded incomplete bytes. All six cases that retained a prefix blocked recovery. Both lost acknowledgements were reconciled without rewriting the target.
 
-The Phase D diagnostic separates fault injection, recovery and read-only verification. Offline tests exercised five synthetic deliveries and checked each one in a fresh reader process. The verified wheel and disabled Notebook 06 are in the personal Free Edition workspace. The interrupted CSV pilot awaits separate execution approval. [Recovery runbook](docs/runbooks/files-api-v2-recovery.md)
+The first Phase D injection stopped at an unclassified HTTP 404 during the upload. A follow-up confirmed the seven earlier CSVs were still present and received `404 NOT_FOUND` for the interrupted CSV and completion manifest. The corrected diagnostic recognizes that response after verifying a known-good file and the target's parent directory. The managed pilot remains inconclusive. [Recovery runbook](docs/runbooks/files-api-v2-recovery.md)
 
 ## Evaluate Delta source state
 
