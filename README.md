@@ -37,7 +37,7 @@ Follow the [local generation runbook](docs/runbooks/local-generation.md) to init
 
 The [Databricks filesystem experiment](docs/experiments/0001-databricks-filesystem-compatibility.md) passed all 40 driver probes. The managed volume passed 29, denied hard-link creation and skipped ten dependent probes. A second execution verified the saved fixture, report and state revision.
 
-[Proposed ADR 0007](docs/decisions/0007-portable-generation-storage.md) keeps the local generator intact and evaluates driver staging, a managed volume publisher and Delta-backed source state. The [runbook](docs/runbooks/filesystem-compatibility.md) explains how to reproduce the local baseline.
+ADR 0007 selects create-only Files API v2 publication, driver-local staging and one managed Delta table for the single-writer Databricks generator. The adapters and their integrated recovery test are the next implementation steps. [Storage decision](docs/decisions/0007-portable-generation-storage.md)
 
 In the [exclusive publication experiment](docs/experiments/0002-managed-publication.md), a separate serverless execution verified a complete delivery on the managed volume. Closing a shortened file left incomplete bytes under its final name and blocked all three retries. Direct exclusive writes are unsuitable for this publication contract. The local generator continues to use hard links. See the [diagnostic runbook](docs/runbooks/managed-publication.md) for reproduction and interpretation.
 
@@ -49,11 +49,11 @@ The [guarded v2 run](docs/milestones/01-synthetic-data-generation.md#phase-b6--g
 
 In the [local v2 recovery experiment](docs/experiments/0005-files-api-v2-recovery.md), an independent reader rejected every incomplete delivery. All three interrupted transfers recovered when the simulated receiver discarded incomplete bytes. All six cases that retained a prefix blocked recovery. Both lost acknowledgements were reconciled without rewriting the target.
 
-The managed Files API v2 experiment passed all five recovery cases across six Databricks runs. The observer found interrupted CSV and manifest targets absent at both checkpoints. Recovery reused exact files after simulated lost acknowledgements, and independent readers accepted all five batches with 45 GETs and zero writes. The results support the storage design review in ADR 0007. [Managed results](docs/experiments/0006-managed-files-api-v2-recovery.md#managed-results)
+The managed Files API v2 experiment passed all five recovery cases across six Databricks runs. The observer found interrupted CSV and manifest targets absent at both checkpoints. Recovery reused exact files after simulated lost acknowledgements, and independent readers accepted all five batches with 45 GETs and zero writes. [Managed results](docs/experiments/0006-managed-files-api-v2-recovery.md#managed-results)
 
 ## Evaluate Delta source state
 
-The [Delta state experiment](docs/experiments/0003-delta-state.md) recovered a pending increment across two Databricks Free Edition runs. The second run verified the original checkpoint and completed the 11-record increment with one guarded update. The final state contains two completed requests and no pending work. These results cover a single writer and temporary driver deliveries. Managed file publication remains unresolved. See the [diagnostic runbook](docs/runbooks/delta-state.md) for the procedure.
+The Delta state experiment recovered a pending increment across two Databricks Free Edition runs. The second run verified the original checkpoint and completed the 11-record increment with one guarded update. The final state contains two completed requests and no pending work. These results cover a single writer and temporary driver deliveries. The integrated test must verify recovery of a durable batch published before its state commit. [Delta experiment](docs/experiments/0003-delta-state.md) · [Diagnostic runbook](docs/runbooks/delta-state.md)
 
 ## Generate clean records in memory
 
