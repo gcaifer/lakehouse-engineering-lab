@@ -1,6 +1,6 @@
 # Experiment 0006 — Managed Files API v2 recovery
 
-**Phase D · First injection inconclusive.** A managed run interrupted a CSV upload and stopped at an unclassified HTTP 404. A read-only follow-up confirmed the seven earlier CSVs were present and the interrupted file and marker were absent after disconnect. Recovery has yet to run. [Phase D.3 evidence](../milestones/01-synthetic-data-generation.md#phase-d3--first-injection-inconclusive)
+**Phase D · CSV pilot passed.** Three separate Databricks runs observed the interrupted CSV, recovered the batch at the original paths and verified all eight CSVs against the trusted manifest. Four follow-up cases remain. [Phase D.3 evidence](../milestones/01-synthetic-data-generation.md#phase-d3--csv-pilot-passed)
 
 ## Decision to inform
 
@@ -50,11 +50,11 @@ Check workspace access, volume ownership and [privileges](https://docs.databrick
 
 Reuse the [runtime checks](../../src/lakehouse_lab/diagnostics/files_api_runtime.py), scoped Files OAuth and verified TLS. Reject redirects. Cap socket timeouts at ten seconds. Disable automatic request retries.
 
-Use at most six separately approved [one-time submissions](https://docs.databricks.com/api/jobs/v2/submit-run), one [environment 6](https://docs.databricks.com/aws/en/release-notes/serverless/environment-version/six) task at a time, with 300-second task and run timeouts. No saved job, schedule or trigger. Keep one private idempotency token per submission and reconcile uncertain submissions before proceeding. Set `max_retries=0`, `retry_on_timeout=false` and [disable auto-optimization](https://docs.databricks.com/aws/en/jobs/run-serverless-jobs). Require [execution and repair counters](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) of 1 and 0 before authentication.
+The approved budget is seven separately approved one-time submissions, including the first inconclusive injection. Use one environment 6 task at a time with 300-second task and run timeouts. Keep one private idempotency token per submission and reconcile uncertain submissions before proceeding. Set `max_retries=0`, `retry_on_timeout=false` and `disable_auto_optimization=true`. Require execution and repair counters of 1 and 0 before authentication. [Jobs request](https://docs.databricks.com/api/jobs/v2/submit-run) · [Environment 6](https://docs.databricks.com/aws/en/release-notes/serverless/environment-version/six) · [Auto-optimization](https://docs.databricks.com/aws/en/jobs/run-serverless-jobs) · [Dynamic counters](https://docs.databricks.com/aws/en/jobs/dynamic-value-references)
 
-Across both groups allow at most 45 parent directory PUTs and 48 file PUTs, including three partial requests. The five complete fixtures total 23,115 bytes. These limits exclude artifact uploads, authentication, reads and protocol overhead. They cannot establish cost.
+The five-case matrix allows 45 parent directory PUTs and 48 file PUTs, including three partial requests. The five complete fixtures total 23,115 bytes. The first inconclusive injection adds nine directory PUTs and eight file PUT attempts to the experiment total. The resulting limits are 54 directory PUTs and 56 file PUT attempts. These counts exclude artifact uploads, authentication, reads and protocol overhead.
 
-The first injection consumed one submission, nine directory PUTs and eight file PUT attempts. A fresh pilot and full six-run matrix would exceed the original experiment budget by one submission and those writes. Review the revised budget before any replacement run.
+The first injection and successful pilot consumed four submissions. Phase D.4 has three remaining one-time submissions for injection, recovery and independent verification.
 
 ## Evidence and stop conditions
 
